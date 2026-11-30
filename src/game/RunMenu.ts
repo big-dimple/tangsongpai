@@ -14,6 +14,7 @@ import {startGuidedTutorial,resumeGuidedTutorialOpening} from './GuidedTutorial'
 import {isGuidedTutorialRunId} from './RunLaunch';
 import {dismissNoviceGuide,mayResumeNoviceOpening,noviceGuideDisabled,restoreNoviceGuide} from './NoviceGuide';
 import {firstChapterGuideDisabled,restoreFirstChapterGuide} from './FirstChapterGuide';
+import {gentleHintsStore} from './RunHintsPreferences';
 import {installTutorialReplayHandler,requestTitleNewGame} from './TutorialEntry';
 import type {SavedRun} from '../application/SavedRun';
 import {MAX_SAVE_FILE_BYTES} from '../application/SaveArchive';
@@ -208,6 +209,19 @@ export function installRunMenu(game:Phaser.Game,getActions:()=>RunMenuActions|un
   const disableGuide=button('不再显示新手引导',()=>{const run=session.run;if(run)dismissNoviceGuide(run.state,'forever',run.journal);refreshActions();},settings);disableGuide.dataset.menuAction='disable-tutorial-guide';
   speed.onchange=()=>session.preferences(Number(speed.value) as 1|2|4);
   const removeHapticSetting=installHapticSetting(settings,haptics);
+  const gentleHintsRow=document.createElement('label'),gentleHintsInput=document.createElement('input'),gentleHintsDesc=document.createElement('small');
+  gentleHintsRow.className='gentle-hints-setting';gentleHintsInput.type='checkbox';gentleHintsInput.setAttribute('aria-label','局中轻提示');gentleHintsInput.dataset.menuAction='toggle-gentle-hints';
+  gentleHintsDesc.className='audio-controls-hint';
+  gentleHintsRow.append(gentleHintsInput,document.createTextNode(' 局中轻提示'));
+  settings.append(gentleHintsRow,gentleHintsDesc);
+  const refreshGentleHints=()=>{
+    const enabled=gentleHintsStore.enabled();
+    gentleHintsInput.checked=enabled;
+    gentleHintsDesc.textContent=enabled?'末手余技、唐宋牌加乘次序与第四章筹备将以轻笺提醒；熟手可随时关闭。':'已关闭局中轻提示；失败页寄语与再战建议仍保留。';
+  };
+  gentleHintsInput.onchange=()=>gentleHintsStore.setEnabled(gentleHintsInput.checked);
+  const unsubscribeGentleHints=gentleHintsStore.subscribe(refreshGentleHints);
+  refreshGentleHints();
   const audioControls=document.createElement('div');audioControls.className='audio-controls';settings.append(audioControls);
   for(const [bus,label]of [['music','背景音量'],['sfx','音效音量']] as const){
     const row=document.createElement('label'),name=document.createElement('span'),range=document.createElement('input'),value=document.createElement('output');
@@ -286,5 +300,5 @@ export function installRunMenu(game:Phaser.Game,getActions:()=>RunMenuActions|un
   const refreshLiveActions=()=>{const scene=sceneKey();if(scene!==lastScene){lastScene=scene;close(interaction.state().open);}if(modal.open){refreshActions();interaction.refresh();}};game.events.on('poststep',refreshLiveActions);
   const refreshMenuActions=(_parent:unknown,key:string)=>{if(key==='runMenuActions')refreshActions();};
   for(const event of ['setdata','changedata','removedata'])game.registry.events.on(event,refreshMenuActions);
-  game.events.once('destroy',()=>{game.events.off('poststep',refreshLiveActions);globalThis.removeEventListener?.('resize',refreshSizeHint);globalThis.removeEventListener?.('focus',refreshSizeHint);removeInteraction();removeTutorialReplay();catalogDialog.close();unsubscribe();unsubscribeFullscreen();for(const event of ['setdata','changedata','removedata'])game.registry.events.off(event,refreshMenuActions);fullscreen.dispose();removeHapticSetting();haptics.dispose();if(modal.open)modal.close();host.remove();});
+  game.events.once('destroy',()=>{game.events.off('poststep',refreshLiveActions);globalThis.removeEventListener?.('resize',refreshSizeHint);globalThis.removeEventListener?.('focus',refreshSizeHint);removeInteraction();removeTutorialReplay();catalogDialog.close();unsubscribe();unsubscribeFullscreen();unsubscribeGentleHints();for(const event of ['setdata','changedata','removedata'])game.registry.events.off(event,refreshMenuActions);fullscreen.dispose();removeHapticSetting();haptics.dispose();if(modal.open)modal.close();host.remove();});
 }

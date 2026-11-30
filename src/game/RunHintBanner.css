@@ -1,0 +1,121 @@
+/* Subtle, non-blocking in-run literary note; never steals focus or blocks the rest of the canvas. */
+.run-hint-banner {
+  position:fixed;
+  z-index:60;
+  box-sizing:border-box;
+  margin:0;
+  padding:9px 12px 8px;
+  border:1px solid rgba(216,180,108,.48);
+  border-top:2px solid #d8b46c;
+  border-radius:6px;
+  background:linear-gradient(155deg,rgba(33,25,38,.95),rgba(22,17,26,.96));
+  color:#f2eadc;
+  font-family:var(--ui-font);
+  box-shadow:0 8px 22px rgba(6,4,10,.46),inset 0 0 0 1px rgba(245,222,176,.08);
+  pointer-events:auto;
+  touch-action:manipulation;
+  animation:run-hint-fade .2s ease-out;
+}
+.run-hint-banner[hidden] { display:none !important; }
+.run-hint-banner.is-inline {
+  position:relative;
+  inset:auto;
+  width:100% !important;
+  z-index:4;
+  margin:0 0 8px;
+  box-shadow:0 4px 12px rgba(6,4,10,.32),inset 0 0 0 1px rgba(245,222,176,.08);
+}
+@keyframes run-hint-fade { from { opacity:0;transform:translateY(3px); } to { opacity:1;transform:none; } }
+.run-hint-banner[data-reduced-motion="true"] { animation:none !important; }
+@media (prefers-reduced-motion:reduce) { .run-hint-banner { animation:none !important; } }
+
+.run-hint-banner-head {
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+}
+.run-hint-banner-title {
+  margin:0;
+  color:#f5deb0;
+  font:700 14px/1.3 var(--ui-font);
+  letter-spacing:.03em;
+}
+.run-hint-banner-body {
+  margin:4px 0 0;
+  color:#e2d8c7;
+  font-size:13px;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+}
+.run-hint-banner-actions {
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+  margin-top:6px;
+}
+.run-hint-banner-actions button {
+  min-width:auto;
+  min-height:32px;
+  padding:4px 10px;
+  border-radius:4px;
+  font-size:12px;
+  line-height:1.25;
+  font-weight:600;
+  text-shadow:none;
+  box-shadow:none;
+  transition:none;
+}
+.run-hint-banner-actions button:active { transform:none; }
+.run-hint-banner-dismiss {
+  background:#2a2030;
+  color:#f5deb0;
+  border:1px solid rgba(216,180,108,.55);
+}
+.run-hint-banner-dismiss:hover { background:#35293c; }
+.run-hint-banner-mute {
+  background:transparent;
+  color:#b6aa9f;
+  border:1px solid transparent;
+  padding-inline:6px;
+  font-weight:500;
+}
+.run-hint-banner-mute:hover { color:#e5d9c7;filter:none; }
+
+/* Compact strip for narrow/short table spaces (e.g. 320x568 playedArea). */
+.run-hint-banner.is-compact {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:2px 8px;
+  padding:5px 8px;
+}
+.run-hint-banner.is-compact .run-hint-banner-head { grid-column:1; }
+.run-hint-banner.is-compact .run-hint-banner-title { font-size:12px;line-height:1.2; }
+.run-hint-banner.is-compact .run-hint-banner-body {
+  grid-column:1;
+  margin-top:2px;
+  font-size:12px;
+  line-height:1.28;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+.run-hint-banner.is-compact .run-hint-banner-actions {
+  grid-column:2;
+  grid-row:1 / span 2;
+  flex-direction:column;
+  align-items:flex-end;
+  gap:2px;
+  margin-top:0;
+}
+.run-hint-banner.is-compact .run-hint-banner-actions button {
+  min-height:28px;
+  padding:2px 8px;
+  font-size:11px;
+}
+@media (pointer:coarse) {
+  .run-hint-banner:not(.is-compact) .run-hint-banner-actions button { min-height:40px;padding:6px 12px; }
+}

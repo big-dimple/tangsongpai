@@ -43,6 +43,9 @@ import {drawShopArt,drawShopBackdrop,shopSheet} from './ShopArt';
 import {r2BasicToolShelfStatus} from '../domain/r2Shop';
 import {starterShopCue} from './RouteStarter';
 import {firstChapterGuide,firstChapterShopPrompt,dismissFirstChapterGuide,attachFirstChapterGuide} from './FirstChapterGuide';
+import {activeShopHint,findSuboptimalJokerOrder,isOrderReversedForRun} from './RunHints';
+import {gentleHintsStore} from './RunHintsPreferences';
+import {isBlockingOverlayVisible,RunHintBanner,type RunHintPlacement} from './RunHintBanner';
 import {shopRouteRelation,shopOfferRelation,shopSaleConsequences,shopPurchaseConditionLosses} from './ShopRouteRelations';
 import {buildGrowthProgress} from './BuildGrowthProgress';
 import {publicRepairExample} from './BuildFallback';
@@ -178,6 +181,8 @@ export class ShopScene extends Phaser.Scene {
   private transactionHaptic?:HapticScope;
   private readonly synergyPreview=new ShopSynergyPreview();
   private synergyOfferId?:string;
+  private gentleHintBanner?:RunHintBanner;
+  private lastHintGate='';
 
   private clearSynergyHighlights(): void {
     this.synergyPreview.clear();this.synergyOfferId=undefined;
@@ -439,9 +444,21 @@ export class ShopScene extends Phaser.Scene {
       onComplete:()=>skipTutorialToNormal(this.game,'complete'),
     });
     this.events.once('shutdown',unmountNoviceGuide);
-    const syncDragStatus=()=>this.syncOwnedDragStatus();
+    this.lastHintGate='';
+    this.gentleHintBanner=new RunHintBanner({
+      onDismiss:hint=>{gentleHintsStore.dismiss(hint.scopeKey,{acknowledgeOrder:hint.acknowledgeOrder});this.syncGentleHint();},
+      onDisableAll:()=>{gentleHintsStore.setEnabled(false);this.syncGentleHint();},
+      reducedMotion:()=>this.resultReduced,
+    });
+    const unsubscribeHints=gentleHintsStore.subscribe(()=>this.syncGentleHint());
+    const syncDragStatus=()=>{
+      this.syncOwnedDragStatus();
+      const gate=`${isBlockingOverlayVisible()}|${!!this.ownedDrag}|${this.busy}|${this.ready}|${this.workshopSelected}|${this.run?.commandSeq??0}|${window.innerWidth}x${window.innerHeight}`;
+      if(gate!==this.lastHintGate){this.lastHintGate=gate;this.syncGentleHint();}
+    };
     this.events.on('postupdate',syncDragStatus);
-    this.events.once('shutdown',()=>this.events.off('postupdate',syncDragStatus));
+    this.events.once('shutdown',()=>{this.events.off('postupdate',syncDragStatus);unsubscribeHints();this.gentleHintBanner?.dispose();this.gentleHintBanner=undefined;});
+    this.syncGentleHint();
     if(!freshTarget&&!gameSession().reducedMotion&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
       this.view.root.setAlpha(.35);this.tweens.add({targets:this.view.root,alpha:1,duration:220,ease:'Cubic.easeOut'});
       if(!this.dialog.current){
@@ -484,7 +501,7 @@ export class ShopScene extends Phaser.Scene {
     if(this.run.phase==='shop')this.audio.setScene('shop');
     this.audio.preloadSceneMusic(isBossNext?'boss':'table');
     this.game.canvas.setAttribute('aria-label',getCharacter(this.run.characterId).name+(isBossNext?'压轴备战':'的商店')+'，金币'+this.run.gold+'。'+this.run.shop!.offers.map(o=>{const g=shopOfferGuidance(this.run,o);return this.jokerDefinition(o.definitionId).name+'，'+g.decision.full;}).join('。'));
-    this.pcOfferBoxes.clear();if(p.pc){this.renderPC(p);this.syncBossPreparation();return;}if(!p.portrait&&!p.desktopHeader)this.workshopSelected=false;
+    this.pcOfferBoxes.clear();if(p.pc){this.renderPC(p);this.syncBossPreparation();this.syncGentleHint();return;}if(!p.portrait&&!p.desktopHeader)this.workshopSelected=false;
     const headerTabs=p.short&&p.inventoryCollapsed;
     const portraitHeader=p.portrait?shopPortraitHeader(p):undefined,desktopHeader=p.desktopHeader;
     const purse=portraitHeader?.purse??desktopHeader?.purse??{x:headerTabs?p.x:p.x+p.w-(this.view.layout.width<=700?44:64)-124,y:p.top-1,width:116,height:34};
@@ -559,7 +576,29 @@ export class ShopScene extends Phaser.Scene {
     if(!p.portrait)this.noticeLabel=v.text(noticeArea.x,noticeArea.y,this.busy?'正在保存…':this.shopNotice||(this.workshopSelected?'':(this.shelfKind==='tools'?r2BasicToolShelfStatus(this.run):undefined)||discovery?.full||(!p.portrait?(starterShopCue(this.run)||firstChapterGuide(this.run)?.cue):undefined)||reason),14,this.shopNotice?AC.cinnabarSoft:AC.mist,noticeArea.width).setStyle({maxLines:p.short?1:2}).setName(discovery?'growth/discovery':'');
 
     this.drawDecisionIdle(p);this.drawFirstGuide(p);
-    this.drawResultCue();this.syncBossPreparation();
+    this.drawResultCue();this.syncBossPreparation();this.syncGentleHint();
+  }
+  private syncGentleHint():void {
+    if(!this.gentleHintBanner||!this.scene.isActive()||!this.view||this.busy||!this.ready||this.ownedDrag||firstChapterShopPrompt(this.run)){
+      this.gentleHintBanner?.hide();return;
+    }
+    const hint=activeShopHint(this.run,gentleHintsStore);
+    if(!hint){this.gentleHintBanner.hide();return;}
+    const l=this.view.layout,p=this.geometry(),canvas=this.game.canvas.getBoundingClientRect();
+    const map=(box:Box)=>noviceGuideCanvasBox(box,canvas,l);
+    let placement:RunHintPlacement;
+    if(p.portrait){
+      if(this.workshopSelected||!this.mobileOffers?.host?.isConnected){this.gentleHintBanner.hide();return;}
+      placement={inlineHost:this.mobileOffers.host};
+    }else if(p.pc){
+      const y=p.chapter.y+p.chapter.height+10,bottom=p.pc.left.y+p.pc.left.height-48;
+      placement={region:map({x:p.pc.left.x+12,y,width:p.pc.left.width-24,height:Math.max(0,bottom-y)})};
+    }else {
+      const shared=this.workshopSelected?shopSharedContent(p,this.run.jokers.length):undefined;
+      const avoidBoxes=[p.play,p.tabs,p.reroll,p.build,p.chapter,p.items,shopNoticeArea(p),...(shared?[shared]:[]),...p.slots,...p.shelf.map(b=>shopOfferCopy(p,b,true).tile)];
+      placement={avoid:avoidBoxes.map(map),maxWidth:320};
+    }
+    this.gentleHintBanner.update(hint,placement,true);
   }
   private syncBossPreparation():void {
     syncBossAtmosphere(this,this.view.root,()=>this.run,'preparation',{reduced:()=>this.resultReduced});
@@ -1583,7 +1622,7 @@ export class ShopScene extends Phaser.Scene {
         this.notice=`已售 ${this.jokerDefinition(joker.definitionId).name} · 金币 ${oldGold} → ${this.run.gold}`;
 
       }else if(action.type==='RerollShop'&&!result.duplicate){this.makeCardsView={pane:'purchase',positions:{...this.makeCardsView.positions,purchase:0}};this.selectedOfferId=undefined;this.audio.reroll();this.notice=`唐宋牌与工具已更新 · 道具保留 · 金币 ${oldGold} → ${this.run.gold}`;this.pendingRerollFlip=this.shelfKind!=='items';}
-      else if(action.type==='ReorderJokers'){this.audio.select();this.notice='顺序已保存 · '+(ownedOrderReversed(this.run)?'本关唐宋牌从右至左结算':'通常从左至右结算');}
+      else if(action.type==='ReorderJokers'){this.audio.select();this.notice='顺序已保存 · '+(ownedOrderReversed(this.run)?'本关唐宋牌从右至左结算':'通常从左至右结算');if(!isOrderReversedForRun(this.run)&&findSuboptimalJokerOrder(previous)&&!findSuboptimalJokerOrder(this.run))gentleHintsStore.acknowledgeOrder();}
       else if(action.type==='ChooseProgram'||action.type==='AbandonProgram'){this.audio.select();this.notice=programStatus(this.run);}
       else if((action.type==='UseConsumable'||action.type==='DestroyConsumable')&&!result.duplicate){
         const item=previous.consumables.find(row=>row.instanceId===action.instanceId),used=result.events.find((event):event is Extract<DomainEvent,{type:'consumable-used'}>=>event.type==='consumable-used');

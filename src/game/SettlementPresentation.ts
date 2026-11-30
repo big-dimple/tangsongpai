@@ -17,7 +17,7 @@ import {selectionPortraitKey,avatarKey} from './portraits';
 import {jokerArtKey} from './jokerArt';
 import {animateJokerImage} from './JokerArtPlayback';
 import {heatText,readableFractionText,readableScoreFormula} from './scoreText';
-import {failureSummary} from './FailureSummary';
+import {failureSummary,failureGuidance} from './FailureSummary';
 import {PAPER_THEME as T,PAPER_CSS as C,SCORE_FONT} from './theme';
 import {paperGrainSprite,SHEET_GRAIN} from './PaperStock';
 import type {SceneView} from './SceneView';
@@ -141,7 +141,12 @@ export function drawSettlement(scene:Phaser.Scene,view:SceneView,b:Box,run:R2Run
   const topBottom=p.desktop?receiptBottom:Math.max(receiptBottom,heroBottom);
   const source={...p.source,y:topBottom+(compact?8:12)};let sourceBottom=topBottom;
   if(lost){
+   const lostGuidance=failureGuidance(run);
    const reason=fit(view,source.x,source.y,failureSummary(run).reason,14,source.width,C.ink,'result/failure-reason');sourceBottom=reason.y+reason.height;
+   if(lostGuidance){
+    const comfort=view.text(source.x,sourceBottom+3,`${lostGuidance.comfort.speaker}：${lostGuidance.comfort.line}`,14,C.jade,source.width).setName('result/comfort');sourceBottom=comfort.y+comfort.height;
+    if(!p.short&&lostGuidance.highlight){const hi=view.text(source.x,sourceBottom+2,lostGuidance.highlight,13,C.mutedInk,source.width).setName('result/run-highlight');sourceBottom=hi.y+hi.height;}
+   }
   }else if(facts.card){
    const card=facts.card,cardWidth=compact?32:p.desktop?52:40,cardBox={x:source.x,y:source.y,width:cardWidth,height:cardWidth*1.4},cardKey=jokerArtKey(card.id),textX=source.x+cardWidth+12,textWidth=source.width-cardWidth-12;
    if(cardKey&&scene.textures.exists(cardKey))addArt(cardKey,cardBox,'result-art/source',card.id+'.thumbnail');

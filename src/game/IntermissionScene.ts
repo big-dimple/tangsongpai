@@ -43,6 +43,7 @@ import {gameSession} from './session';
 import {getCharacter} from './characters';
 import {stageOutcome} from './stageOutcome';
 import {failureSummary,failureGuidance} from './FailureSummary';
+import {lossStreakStore} from './RunHintsPreferences';
 import {finaleKeepsake} from './FinaleKeepsake';
 import {endlessContinuationCopy} from './EndlessContinuationCopy';
 const nextStagePreview=(run:R2RunState)=>{
@@ -74,6 +75,7 @@ export class IntermissionScene extends Phaser.Scene {
   private paintSourceArt?:()=>void;
   private busy=false;
   private notice='';
+  private earlyLossStreak=0;
   private firstRender=true;
   private resultContent?:Phaser.GameObjects.Container;
   private releaseViewport?:()=>void;
@@ -135,6 +137,7 @@ export class IntermissionScene extends Phaser.Scene {
     const retire=()=>{if(typeof window!=='undefined'){window.removeEventListener('tangsongpai-presentation',preference);window.removeEventListener('blur',suspend);}if(typeof document!=='undefined')document.removeEventListener('visibilitychange',visibility);motion?.removeEventListener('change',preference);this.events.off('shutdown',retire);this.events.off('destroy',retire);this.releaseViewport?.();this.releaseViewport=undefined;this.noviceGuideHandle=undefined;this.lifecycle++;this.stopSourceArt();this.paintSourceArt=undefined;this.dialog.close();this.stopCelebration();};
     this.events.once('shutdown',retire);this.events.once('destroy',retire);
     const run=runController(this)?.state;if(!run?.stage){this.scene.start('character-select');return;}
+    this.earlyLossStreak=lossStreakStore.recordRunOutcome(run);
     this.cameras.main.setBackgroundColor('#100d13');
     const skipped=run.phase==='run-lost'?false:!!run.stage.skipResult;this.audio.setScene(run.stage.index%3===2?'boss':'table');
     this.audio.preloadSceneMusic(run.phase==='run-lost'?'menu':'shop');
@@ -207,7 +210,7 @@ export class IntermissionScene extends Phaser.Scene {
     const identity=stageIdentity(stage.index,run.stage!.boss,run.tourMode,run.difficulty,run)!;
     const stageLabel=v.text(p.x,p.top,(run.tourMode==='endless'?'无尽 · ':'')+stage.name+' · '+character.name,14,identity.isBoss?AC.cinnabarSoft:AC.mist,p.w-116).setName('stage-identity/result');
     if(p.pc)stageLabel.setOrigin(.5,0).setX(p.x+p.w/2);
-    const guidance=lost?failureGuidance(run):undefined;
+    const guidance=lost?failureGuidance(run,{earlyLossStreak:this.earlyLossStreak}):undefined;
     const title=capped?'本局暂止于此':skipped?'换一场，再对局':won?(run.mode==='tutorial'?'教学对局完成！':run.mode==='challenge'?'挑战完成！':'八章通关'):this.result.cleared?(identity.isBoss?'压轴过关 · '+identity.title:'本场获胜'):guidance?.title??'此局结束，再来一局';
     const titlePlate=p.pc?v.add(this.add.graphics().setName('result/title-plate')):undefined;
     const titleText=v.displayText(p.x,p.top+(p.short?22:28),title,p.pc?(l.width<1500?40:48):p.short||p.portrait&&identity.isBoss?22:p.portrait?26:34,identity.isBoss&&this.result.cleared?'#ffbfa6':AC.goldBright,p.w).setName('result/title').setFontStyle('bold');
@@ -231,7 +234,7 @@ export class IntermissionScene extends Phaser.Scene {
     const paperHeight=this.drawResultHero(p.score,!!skipped,lost,animateIn);
     p=resultLayout(l.width,l.height,0,paperHeight,pc,l.safe.left,l.safe.right);
     const trace=run.lastTrace;
-    const n=p.pc?{...p.nextText,y:Math.max(p.nextText.y,this.resultReceiptBottom+4)}:p.nextText;
+    const n=p.pc?{...p.nextText,y:Math.max(p.nextText.y,this.resultReceiptBottom+14)}:p.nextText;
     let heading='下一步',body='';
     if(skipped){
       const reward=skipped.kind==='coupon'?'下次买牌减2金券':skipped.kind==='gold'?'库存已满，+1金币':SKIP_ITEM_LABELS[skipped.definitionId];
@@ -258,7 +261,9 @@ export class IntermissionScene extends Phaser.Scene {
     if(p.short)body=body.replace(/。(?=\n|$)/g,'');
     let nextBottom=n.y+n.height;
     if(lost){
-      const prompt=run.outcome?.reason==='abandoned'?'主动结束，可以重新选择':run.outcome?.reason==='no-legal-cards'?'先查牌组，再准备开局':'先看末手，再选下一步';
+      const secondaryAdvice=guidance?.advice[1];
+      const hasTargeted=!!secondaryAdvice&&secondaryAdvice.title!=='升级、做牌或留钱'&&secondaryAdvice.title!=='重新开局再培养';
+      const prompt=run.outcome?.reason==='abandoned'?'主动结束，可以重新选择':run.outcome?.reason==='no-legal-cards'?'先查牌组，再准备开局':guidance?.closeLoss&&rollback?'差一步过关 · 查看调整或直接重试本场':hasTargeted?secondaryAdvice.title:'先看末手，再选下一步';
       this.auxiliary({...n,height:52},'再战建议 ›\n'+prompt,'action/failure-guidance',()=>this.inspectFailure(),!this.busy);nextBottom=n.y+52;
     }else {
       v.add(this.add.graphics().lineStyle(1,AT.goldSoft,.45).beginPath().moveTo(p.next.x,n.y-2).lineTo(p.next.x+p.next.width,n.y-2).strokePath());
@@ -289,7 +294,10 @@ export class IntermissionScene extends Phaser.Scene {
     }
     this.auxiliary(p.right,won||lost?'对局回顾':'回看上手','action/last-hand',()=>{if(won||lost)this.inspectFinale();else this.inspectLastHand();},!this.busy&&(won||lost||!!trace));
     const discovery=this.ready&&!this.notice&&!lost&&!skipped?savedGrowthDiscovery(run):undefined,gift=this.ready&&!this.notice&&!lost&&!skipped?stageGiftReceipt(run):undefined;
-    v.text(p.short||p.wide?p.next.x:p.x,p.noticeY,this.busy?'正在保存…':this.notice||(!this.ready?'当前进度未保存或只读，请查看菜单。':capped?'已达数值上限，进度已保存':won?run.mode==='standard'?'八章通关已保存，继续无尽由你决定。':'本模式结果已保存，可重试或返回选角。':nextStage?gift?'':discovery?.full||'':lost?rollback?'回到本场开始；右上角菜单可开始新局。':'缺少本场起点，无法重试；原进度保留，可在菜单开始新局。':''),14,this.notice?'#ffd0b1':AC.mist,p.short||p.wide?p.next.width:p.w).setName(discovery&&!gift&&nextStage?'growth/discovery':'result/notice');
+    const lostNotice=!lost?'':rollback
+      ?(guidance?.closeLoss?`仅差 ${heatText(guidance.closeLoss.remaining)} 分；「重试本局」保留进场构筑与金币，不妨换一手节奏再试。`:guidance?.streakNote?'连番受挫不妨缓步整顿；点「再战建议」查看调整方向，右上角菜单可随时新开。':'回到本场开始；右上角菜单可开始新局。')
+      :'缺少本场起点，无法重试；原进度保留，可在菜单开始新局。';
+    v.text(p.short||p.wide?p.next.x:p.x,p.noticeY,this.busy?'正在保存…':this.notice||(!this.ready?'当前进度未保存或只读，请查看菜单。':capped?'已达数值上限，进度已保存':won?run.mode==='standard'?'八章通关已保存，继续无尽由你决定。':'本模式结果已保存，可重试或返回选角。':nextStage?gift?'':discovery?.full||'':lostNotice),14,this.notice?'#ffd0b1':AC.mist,p.short||p.wide?p.next.width:p.w).setName(discovery&&!gift&&nextStage?'growth/discovery':'result/notice');
     content.add(v.root.list.slice(backgroundCount));v.add(content);
     const safeTop=l.safe.top,hint=noviceGuide(run,runController(this)!.journal),guideOpen=!!hint&&!this.noviceGuideClosed;
     const minReserve=hint&&(hint.step==='complete'||hint.step==='replay')?92:70;
@@ -347,13 +355,24 @@ export class IntermissionScene extends Phaser.Scene {
     return presentation.stage.height;
   }
   private inspectFailure():void {
-    const owner=runController(this)!,run=owner.state,facts=failureGuidance(run),rollback=owner.rollbackAvailable;if(!facts||this.busy)return;
+    const owner=runController(this)!,run=owner.state,facts=failureGuidance(run,{earlyLossStreak:this.earlyLossStreak}),rollback=owner.rollbackAvailable;if(!facts||this.busy)return;
+    const effectLines=[
+      `${facts.comfort.speaker}寄语：${facts.comfort.line}`,
+      ...(facts.highlight?[`本局亮点：${facts.highlight}`]:[]),
+      `${facts.reason} · ${facts.gap}`,
+      facts.lastHand,
+      facts.resources,
+    ];
+    const retrySummary=rollback
+      ?(facts.closeLoss?`${facts.closeLoss.retryCallout}\n（不消耗额外资源，亦不保证下一手必过。）`:'回到本场第一手之前，重新打整场；保留进场时的金币、构筑、工具、成长与本局进度，不消耗额外资源。')
+      :'缺少本场起点，无法重试；原进度保留，可在菜单开始新局。';
+    const summaryBody=facts.streakNote?`${retrySummary}\n\n${facts.streakNote}`:retrySummary;
     this.dialog.open(facts.title,facts.shopOptions,[
       {label:'回看最后一手',disabled:!facts.canReview,run:()=>this.inspectLastHand()},
       {label:'返回选角',run:()=>this.returnToSelect()},
       {label:'重试本局',primary:true,disabled:!this.ready||!rollback,run:()=>{this.dialog.close();return this.rollbackLoss();}},
-    ],{closeLabel:'返回失败页',effectBody:facts.reason+' · '+facts.gap+'\n'+facts.lastHand+'\n'+facts.resources,
-      summaryBody:rollback?'回到本场第一手之前，重新打整场；保留进场时的金币、构筑、工具、成长与本局进度，不消耗额外资源。':'缺少本场起点，无法重试；原进度保留，可在菜单开始新局。',
+    ],{closeLabel:'返回失败页',effectBody:effectLines.join('\n'),
+      summaryBody,
       cards:facts.advice.map((row,index)=>({title:(index+1)+'. '+row.title,body:row.body})),
       collapseRules:true,rulesLabel:'升级与做牌的实际规则',secondaryActions:[{label:'对局回顾',run:()=>this.inspectFinale()}]});
   }

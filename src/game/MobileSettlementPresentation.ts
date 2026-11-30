@@ -11,6 +11,7 @@ import {pcHeroKey} from './PcHeroArt';
 import {heatText} from './scoreText';
 import {ATELIER_THEME as T,ATELIER_CSS as C,DISPLAY_FONT,SCORE_FONT} from './theme';
 import {drawSettlementHand} from './SettlementHand';
+import {failureGuidance} from './FailureSummary';
 
 export const mobileResultViewport=(width:number,height:number)=>width<700&&height>width;
 /** A vertical result: hero/score masthead, full-width hand receipt, then destination and actions. */
@@ -56,8 +57,17 @@ export function drawMobileSettlement(scene:Phaser.Scene,view:SceneView,b:Box,run
   hero.setData('bounds',{x:hero.x-hero.displayWidth/2,y:hero.y-hero.displayHeight/2,width:hero.displayWidth,height:hero.displayHeight});artLayer.add(hero);return hero;
  };
  const hero=paint(),reward={x:b.x,y:contentBottom+10,width:b.width,height:36};
- const rewardText=fit(reward.x+reward.width/2,reward.y+4,cleared&&!skipped?rewardLabel??'本场奖励已保存':skipped?'换场所得见下方记录':'成绩已记录',16,reward.width-44,C.goldBright,'result/reward').setOrigin(.5,0).setFontStyle('bold');
- reward.height=Math.max(36,rewardText.height+8);
+ const lostGuidance=lost?failureGuidance(run):undefined;
+ const rewardCopy=cleared&&!skipped?rewardLabel??'本场奖励已保存':skipped?'换场所得见下方记录':lostGuidance?`${lostGuidance.comfort.speaker}：${lostGuidance.comfort.line}`:'成绩已记录';
+ const rewardText=lost
+  ?view.text(reward.x+reward.width/2,reward.y+4,rewardCopy,compact?13:14,C.goldBright,reward.width-16).setName('result/reward').setOrigin(.5,0).setAlign('center')
+  :fit(reward.x+reward.width/2,reward.y+4,rewardCopy,16,reward.width-44,C.goldBright,'result/reward').setOrigin(.5,0).setFontStyle('bold');
+ let rewardBottom=rewardText.y+rewardText.height;
+ if(lostGuidance?.highlight&&!compact){
+  const highlight=view.text(reward.x+reward.width/2,rewardBottom+4,lostGuidance.highlight,13,C.mist,reward.width-16).setName('result/run-highlight').setOrigin(.5,0).setAlign('center');
+  rewardBottom=highlight.y+highlight.height;
+ }
+ reward.height=Math.max(36,rewardBottom-reward.y+6);
  let reviewBookBand:Box|undefined;
  if(facts.reviewBook){
   reviewBookBand={x:b.x,y:reward.y+reward.height+6,width:b.width,height:24};

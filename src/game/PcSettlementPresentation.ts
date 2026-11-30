@@ -14,7 +14,7 @@ import {enhancementText} from './CardSpecialLabels';
 import {pcLandscapeFrame} from './PcLandscapeFrame';
 import {HAND_LABELS} from '../content/handLabels';
 import {settlementHandCards,settlementSuitInk} from './SettlementHand';
-import {failureSummary} from './FailureSummary';
+import {failureSummary,failureGuidance} from './FailureSummary';
 import {ATELIER_THEME as T,ATELIER_CSS as C,DISPLAY_FONT,SCORE_FONT} from './theme';
 import {pcResultSidebar} from './IntermissionLayout';
 
@@ -85,7 +85,17 @@ export function drawPcSettlement(scene:Phaser.Scene,view:SceneView,b:Box,run:R2R
   if(details.length){const detail=centered(rewardText.y+rewardText.height+2,details.join(' · '),14,reward.width,C.mist,'result/reward-details').setData('fullText',details.join(' · '));if(detail.height>36)detail.setText('含特殊收益 · 完整记录见本场详情');reward.height=detail.y+detail.height-reward.y;}
   else reward.height=rewardText.height;
  }else{
-  const receipt=centered(reward.y,lost?'成绩已记录，下一局重新启程。':'跳场所得见下方记录。',16,reward.width,C.mist,'result/receipt-state');reward.height=receipt.height;
+  const lostGuidance=lost?failureGuidance(run):undefined;
+  const receiptCopy=lostGuidance?`${lostGuidance.comfort.speaker}：${lostGuidance.comfort.line}`:lost?'成绩已记录，下一局重新启程。':'跳场所得见下方记录。';
+  const receipt=lostGuidance
+   ?view.text(columnX,reward.y,receiptCopy,15,C.goldBright,Math.min(reward.width-12,columnWidth-12)).setName('result/receipt-state').setOrigin(.5,0).setAlign('center')
+   :centered(reward.y,receiptCopy,16,reward.width,C.mist,'result/receipt-state');
+  let receiptEnd=receipt.y+receipt.height;
+  if(lostGuidance?.highlight){
+   const highlight=view.text(columnX,receiptEnd+4,lostGuidance.highlight,13,C.mist,Math.min(reward.width-12,columnWidth-12)).setName('result/run-highlight').setOrigin(.5,0).setAlign('center');
+   receiptEnd=highlight.y+highlight.height;
+  }
+  reward.height=receiptEnd-reward.y;
  }
  let reviewBookBand:Box|undefined;
  if(facts.reviewBook){

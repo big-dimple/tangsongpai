@@ -106,6 +106,9 @@ import {readableMultiplierEffect} from './ScoreEventCaption';
 import {scoreSourceProcess,fitScoreSourceProcess,presentScoreSourceProcess,type ScoreSourceProcess} from './ScoreSourceProcess';
 import {starterSelection} from './RouteStarter';
 import {firstChapterGuide,attachFirstChapterGuide} from './FirstChapterGuide';
+import {activeTableHint,findSuboptimalJokerOrder,isOrderReversedForRun} from './RunHints';
+import {gentleHintsStore} from './RunHintsPreferences';
+import {isBlockingOverlayVisible,RunHintBanner} from './RunHintBanner';
 import {savedGrowthStamp,type JokerKeyHighlight} from './JokerKeyHighlight';
 import {mountKeyHighlight} from './JokerKeyHighlightView';
 import {renderCandidateCards} from './CandidateCardPreview';
@@ -326,6 +329,8 @@ export class GameScene extends Phaser.Scene {
   private readonly lastPlayWarningTracker=new LastPlayWarningTracker();
   private lastPlayCue?:Phaser.GameObjects.Container;
   private bossRuleCue?:Phaser.GameObjects.Container;
+  private gentleHintBanner?:RunHintBanner;
+  private lastHintGate='';
   private stageEntranceShown=false;
   private heatText!: Phaser.GameObjects.Text;
   private resourceCounts!:Record<'play'|'discard',Phaser.GameObjects.Text>;
@@ -867,6 +872,20 @@ export class GameScene extends Phaser.Scene {
       onComplete:()=>skipTutorialToNormal(this.game,'complete'),
     });
     this.events.once('shutdown',unmountNoviceGuide);
+    this.lastHintGate='';
+    this.gentleHintBanner=new RunHintBanner({
+      onDismiss:hint=>{gentleHintsStore.dismiss(hint.scopeKey,{acknowledgeOrder:hint.acknowledgeOrder});this.syncGentleHint();},
+      onDisableAll:()=>{gentleHintsStore.setEnabled(false);this.syncGentleHint();},
+      reducedMotion:()=>this.reducedMotion,
+    });
+    const unsubscribeHints=gentleHintsStore.subscribe(()=>this.syncGentleHint());
+    const syncGentleGate=()=>{
+      const gate=`${isBlockingOverlayVisible()}|${this.controlsLive}|${this.ready}|${this.playing}|${!!this.presentation}|${!!this.ownedDrag}|${!!this.xinRefillSequence?.active}|${!!this.toolHand}|${!!this.lastPlayCue?.active}|${!!this.bossRuleCue?.active}|${this.selectedIds.size>0}|${this.run?.commandSeq??0}|${window.innerWidth}x${window.innerHeight}`;
+      if(gate!==this.lastHintGate){this.lastHintGate=gate;this.syncGentleHint();}
+    };
+    this.events.on('postupdate',syncGentleGate);
+    this.events.once('shutdown',()=>{this.events.off('postupdate',syncGentleGate);unsubscribeHints();this.gentleHintBanner?.dispose();this.gentleHintBanner=undefined;});
+    this.syncGentleHint();
     const unsubscribeInventory=gameSession().subscribe(()=>{this.updateInventoryControl();if(this.controlsLive)this.updateHeroControl();});
     this.events.once('shutdown',unsubscribeInventory);
     if(enteredStage)this.revealDrawnCards([]);
@@ -2188,6 +2207,7 @@ export class GameScene extends Phaser.Scene {
       if(!result.ok){if(pendingDrag){this.statusMessage=result.code==='save-failed'?'排序未保存 · 已恢复保存顺序 · 菜单重试':'排序未提交 · 已恢复保存顺序';return false;}this.statusMessage=result.code==='stale-sequence'?'预览已过期，请重新打开；本次没有消耗物品或资源。':'操作未提交：'+result.code;return false;}
       this.run=result.state;this.refreshToolInventory();this.statusMessage='';
       if(pendingDrag){reorderSaved=true;if(!result.duplicate)reorderReceipt=result.receipt.commandId;this.statusMessage='顺序已保存';this.audio.select();}
+      if(action.type==='ReorderJokers'&&!isOrderReversedForRun(this.run)&&findSuboptimalJokerOrder(beforeTool)&&!findSuboptimalJokerOrder(this.run))gentleHintsStore.acknowledgeOrder();
       if(action.type==='ReorderHand'){if(focusedId)this.focusIndex=Math.max(0,this.run.handOrder.indexOf(focusedId));this.showFocusedCard();this.renderHand();}
       else if(action.type==='ReorderJokers'&&!pendingDrag||action.type==='DestroyConsumable'||action.type==='DestroyLongTermItem')this.render();
       if(used){
@@ -3381,6 +3401,23 @@ export class GameScene extends Phaser.Scene {
     this.fitHudReadouts();
     if(!this.presentation)this.refreshJokerLabels(this.selectionPreview());
     this.pcKeyboardActions?.update();
+    this.syncGentleHint();
+  }
+  private syncGentleHint():void {
+    if(!this.gentleHintBanner||!this.scene.isActive()||!this.view||!this.controlsLive||!this.ready||this.playing||!!this.presentation||!!this.ownedDrag||!!this.xinRefillSequence?.active||!!this.toolHand||!!this.bossRuleCue?.active||!!this.lastPlayCue?.active||this.selectedIds.size>0){
+      this.gentleHintBanner?.hide();return;
+    }
+    const hint=activeTableHint(this.run,gentleHintsStore);
+    if(!hint){this.gentleHintBanner.hide();return;}
+    const l=this.view.layout,canvas=this.game.canvas.getBoundingClientRect();
+    const map=(box:import('./layout').Box)=>noviceGuideCanvasBox(box,canvas,l);
+    const avoid=[l.hud,l.jokers,l.scoreBoard,l.hand,l.handLabel,l.piles,l.actions,l.tools,l.status,l.heroAction,l.inventoryEntry,l.helpEntry,...l.slots]
+      .filter((box):box is import('./layout').Box=>!!box).map(map);
+    this.gentleHintBanner.update(hint,{
+      anchor:map(l.playedArea),
+      avoid,
+      maxWidth:l.mode==='portrait'?Math.min(340,l.width-20):360,
+    },true);
   }
 }
 
