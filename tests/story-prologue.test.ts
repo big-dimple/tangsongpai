@@ -190,7 +190,7 @@ describe('PrologueAudio DSP primitives and graceful degradation', () => {
     expect(engine.getPrologueGain()).toBe(0);
   });
 
-  it('synthesizes Radix-2 IFFT stereo PADsynth loops and warm Karplus-Strong pluck samples', () => {
+  it('synthesizes clean Radix-2 IFFT stereo PADsynth loops (<3% HF hiss) and warm pluck samples', () => {
     const inspectStats = (ch: Float32Array) => {
       let peak = 0;
       let sum = 0;
@@ -211,21 +211,31 @@ describe('PrologueAudio DSP primitives and graceful degradation', () => {
       };
     };
 
-    for (const padName of ['strings', 'choir'] as const) {
+    for (const padName of ['strings', 'choir', 'wind'] as const) {
       const {ch: [L, R], sr} = synthesizePadLoopSync(padName, {N: 1 << 15, sr: 24000});
       expect(sr).toBe(24000);
       expect(L.length).toBe(1 << 15);
       expect(R.length).toBe(1 << 15);
       const lStats = inspectStats(L);
       const rStats = inspectStats(R);
-      expect(lStats.rms).toBeGreaterThan(0.05);
-      expect(rStats.rms).toBeGreaterThan(0.05);
+      expect(lStats.rms).toBeGreaterThan(0.04);
+      expect(rStats.rms).toBeGreaterThan(0.04);
       expect(lStats.peak).toBeLessThanOrEqual(0.8);
       expect(Math.abs(lStats.mean)).toBeLessThan(0.005);
-      // Stereo conjugate-packed IFFT must yield genuinely decorrelated L/R channels
+
       let diffSum = 0;
-      for (let i = 0; i < L.length; i++) diffSum += Math.abs(L[i] - R[i]);
+      const hfSplit = new ChamberlinSVF(4000, 0.707, sr);
+      let totalE = 0;
+      let hfE = 0;
+      for (let i = 0; i < L.length; i++) {
+        diffSum += Math.abs(L[i] - R[i]);
+        hfSplit.run(L[i]);
+        totalE += L[i] * L[i];
+        hfE += hfSplit.hp * hfSplit.hp;
+      }
       expect(diffSum).toBeGreaterThan(50);
+      // Zero static hiss guarantee: energy above 4 kHz must stay below 3% of total
+      expect(hfE / Math.max(1e-9, totalE)).toBeLessThan(0.03);
     }
 
     const [pL, pR] = buildPluckSample(146.83);
@@ -247,7 +257,7 @@ describe('PrologueAudio DSP primitives and graceful degradation', () => {
     expect(loEnergy).toBeGreaterThan(hiEnergy * 2);
   });
 
-  it('orchestrates multi-voice PADsynth beds, dual IR convolvers, Act IV collapse, Act V dawn & safe cleanup', () => {
+  it('orchestrates 10-voice PADsynth beds at 60fps with zero cancelAndHoldAtTime zipper spam & single Hall IR', () => {
     vi.useFakeTimers();
     const sources: Array<{loop: boolean; bufLen: number; started: number; stopped: boolean}> = [];
     const gainTargets: number[] = [];
@@ -255,6 +265,7 @@ describe('PrologueAudio DSP primitives and graceful degradation', () => {
     const convolverBuffers: Array<{length: number; sampleRate: number}> = [];
     let compressorCreated = 0;
     let waveShaperCreated = 0;
+    let cancelHoldCount = 0;
     let nowSec = 0;
     let closed = false;
 
@@ -273,7 +284,9 @@ describe('PrologueAudio DSP primitives and graceful degradation', () => {
         sink.push(v);
       },
       cancelScheduledValues() {},
-      cancelAndHoldAtTime() {},
+      cancelAndHoldAtTime() {
+        cancelHoldCount++;
+      },
     });
 
     class MockAudioContext {
@@ -294,7 +307,7 @@ describe('PrologueAudio DSP primitives and graceful degradation', () => {
       }
       createBufferSource() {
         const rec = {loop: false, bufLen: 0, started: -1, stopped: false};
-        const node = {
+        return {
           buffer: null as {length: number} | null,
           playbackRate: makeParam([], 1),
           loop: false,
@@ -311,7 +324,6 @@ describe('PrologueAudio DSP primitives and graceful degradation', () => {
             rec.stopped = true;
           },
         };
-        return node;
       }
       createGain() {
         return {gain: makeParam(gainTargets, 1), connect() {}, disconnect() {}};
@@ -343,6 +355,7 @@ describe('PrologueAudio DSP primitives and graceful degradation', () => {
       }
       createConvolver() {
         const node = {
+          normalize: true,
           _buf: null as {length: number; sampleRate: number} | null,
           get buffer() {
             return this._buf;
@@ -376,37 +389,40 @@ describe('PrologueAudio DSP primitives and graceful degradation', () => {
     const audio = new PrologueAudio();
     audio.start(0.8);
     expect(compressorCreated).toBe(1);
-    expect(waveShaperCreated).toBe(1);
+    expect(waveShaperCreated).toBe(0);
 
-    // Let time-sliced generator bank finish all PADsynth loops & IRs
+    // Let time-sliced generator bank finish all PADsynth loops & single Hall IR
     vi.advanceTimersByTime(6000);
 
-    // Sweep full 26s 5-Act timeline
-    for (let t = 0; t <= 26.0; t += 0.25) {
-      nowSec = t;
-      audio.setPointer(0.25 + (t / 26) * 0.5, 0.5);
-      audio.update(t, t > 6 && t < 8 ? 0.5 : 0);
+    // Simulate full 60 fps playback over 0..26s (~1560 frames)
+    for (let i = 0; i <= 1560; i++) {
+      nowSec = i / 60;
+      audio.setPointer(0.25 + (nowSec / 26) * 0.5, 0.5);
+      audio.update(nowSec, nowSec > 6 && nowSec < 8 ? 0.5 : 0);
     }
 
-    // Both room & hall IR convolvers attached, plus looping PadVoices & >= 24 one-shot hits/notes
-    expect(convolverBuffers.length).toBeGreaterThanOrEqual(2);
-    expect(sources.filter(s => s.loop).length).toBeGreaterThanOrEqual(10);
+    // Zero cancelAndHoldAtTime calls prior to handoff()!
+    expect(cancelHoldCount).toBe(0);
+    // Throttled 80ms modulation + dedup keeps gainTargets far below naive 60Hz * 10 * 26s = 15,600
+    expect(gainTargets.length).toBeLessThan(2400);
+    // Single dark Hall IR convolver
+    expect(convolverBuffers.length).toBe(1);
+    expect(sources.filter(s => s.loop).length).toBeGreaterThanOrEqual(8);
     expect(sources.filter(s => !s.loop).length).toBeGreaterThanOrEqual(24);
-    // Act IV collapsed cutoffs toward 120 Hz & gains to 0
     expect(filterTargets.some(f => f <= 130)).toBe(true);
-    expect(gainTargets.filter(g => g === 0).length).toBeGreaterThanOrEqual(10);
+    expect(gainTargets.filter(g => g === 0).length).toBeGreaterThanOrEqual(8);
 
-    // Interactive pluck + drip obeys 120ms rate-limit
     const beforeInteractive = sources.length;
     nowSec = 26.5;
     audio.playInteractivePluck(0.3);
-    audio.playInteractivePluck(0.7); // within 120ms -> suppressed
-    expect(sources.length).toBe(beforeInteractive + 2); // 1 pluck + 1 drip
+    audio.playInteractivePluck(0.7);
+    expect(sources.length).toBe(beforeInteractive + 2);
     nowSec = 26.68;
-    audio.playInteractivePluck(0.7); // past 120ms -> fires
+    audio.playInteractivePluck(0.7);
     expect(sources.length).toBe(beforeInteractive + 4);
 
     audio.handoff(0.2);
+    expect(cancelHoldCount).toBeGreaterThan(0);
     vi.advanceTimersByTime(300);
     expect(closed).toBe(true);
     expect(sources.filter(s => s.loop && !s.stopped).length).toBe(0);

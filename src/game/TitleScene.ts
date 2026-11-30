@@ -38,7 +38,9 @@ export class TitleScene extends Phaser.Scene {
     this.leaving=false;this.entering=false;this.launchingTutorial=false;this.firstPlayer='unknown';this.checkingFirstPlayer=false;this.checkedFirstPlayer=false;this.entryMessage='';this.entryGeneration++;this.audio.setScene('menu');this.cameras.main.setBackgroundColor('#F3EADB');
     this.home?.destroy();this.home=new HomePage({start:cardId=>void this.enterNew(cardId),tutorial:()=>void this.enterTutorial(),resume:()=>void this.continueRun(),skipTutorial:()=>void this.skipTutorial(),prologue:()=>void this.watchPrologue()});
     const removeTitleNewGame=installTitleNewGameHandler(()=>void this.enterNew());this.render();warmOpeningImages(this);
-    if(!this.reducedMotion()&&this.audio.getPrologueGain()>0){warmupPrologueAudio(typeof navigator!=='undefined'&&/Mobile|Android|iPhone|iPad/i.test(navigator.userAgent));}
+    const audioWarmTimer=!this.reducedMotion()&&this.audio.getPrologueGain()>0
+      ?window.setTimeout(()=>warmupPrologueAudio(typeof navigator!=='undefined'&&/Mobile|Android|iPhone|iPad/i.test(navigator.userAgent)),1200)
+      :undefined;
     this.entranceDispose?.();
     this.entranceDispose=mountTangSongEnsembleBurst(this.home.root.querySelector<HTMLElement>('.home-cast'),{reducedMotion:this.reducedMotion()});
     const dismissEntrance=()=>{this.entranceDispose?.();this.entranceDispose=undefined;};
@@ -59,7 +61,7 @@ export class TitleScene extends Phaser.Scene {
     siblings.forEach(scene=>scene.events.on(Phaser.Scenes.Events.START,stopTitle));
     const unsubscribe=gameSession().subscribe(()=>{if(this.scene.isActive()&&!this.leaving)this.render();});
     this.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>{
-      this.leaving=true;this.entryGeneration++;unsubscribe();removeTitleNewGame();this.input.keyboard?.off('keydown-ENTER',keyboardOpen);this.input.keyboard?.off('keydown-SPACE',keyboardOpen);
+      this.leaving=true;this.entryGeneration++;unsubscribe();removeTitleNewGame();if(audioWarmTimer!==undefined)clearTimeout(audioWarmTimer);this.input.keyboard?.off('keydown-ENTER',keyboardOpen);this.input.keyboard?.off('keydown-SPACE',keyboardOpen);
       this.entranceDispose?.();this.entranceDispose=undefined;
       window.removeEventListener('pointerdown',interaction,{capture:true});window.removeEventListener('keydown',interaction,{capture:true});document.removeEventListener('visibilitychange',visibility);
       this.confirmation?.remove();this.confirmation=undefined;this.home?.destroy();this.home=undefined;this.game.canvas.removeAttribute('aria-hidden');

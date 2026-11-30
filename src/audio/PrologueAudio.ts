@@ -1,15 +1,13 @@
 /**
- * Zero-asset 48 kHz procedural cinema soundstage for the 26-second Story & Era Prologue,
- * rebuilt directly on the `cinematic-webgl-craft` (`The Last Boring Slide`) audio engine:
+ * Zero-buzz, zero-asset 48 kHz procedural cinema soundstage for the 26-second
+ * Tang-Song Story & Era Prologue, built on `cinematic-webgl-craft` Radix-2 IFFT PADsynth:
  *
- * - Real Radix-2 IFFT conjugate-packed stereo PADsynth orchestral loops
- *   (`strings`, `choir`, `oo`, `warm`, `low`, `air`, `iron`, `glass`, `room`, `pink`, `brown`)
- * - Dual procedural stereo convolution IRs (`ir.hall` 4.2s cathedral + `ir.room` 0.55s wood room)
- * - 17 breathing `PadVoice` orchestral & reactive channels with automatic idle retirement
- * - Multi-variant `FOLEY_RECIPES` (`boom`, `slam`, `shimmer`, `bell`, `wave`, `whoosh`,
- *   `paper`, `thud`, `sub`, `drip`, `creak`, `riser`) & Karplus-Strong `pluck` / `marimba` / `glass`
- * - Time-sliced priority generator bank (`warmupPrologueAudio`) that pre-builds raw PCM cleanly
- *   before the user triggers playback without creating any premature `AudioContext`
+ * - Clean 7-patch Radix-2 IFFT stereo PADsynth loops (`N = 1 << 16`, `sr = 24000`):
+ *   `low`, `warm`, `strings`, `choir`, `oo`, `glass`, `wind` (LP < 900 Hz)
+ * - Zero dry hiss/buzz patches (`room`/`iron`/`air`/`creak`/breath-noise removed)
+ * - Zero WaveShaper clipping fuzz; clean DynamicsCompressor + single warm dark Hall IR (`conv.normalize = false`)
+ * - 80 ms modulated parameter throttling & no-op dedup without `cancelAndHoldAtTime` zipper spam
+ * - Clean multi-variant silk/whoosh/thud/sub/wave/drip/boom/slam/riser/shimmer/bell + `pluck` / `marimba` / `glass`
  */
 
 const TAU = Math.PI * 2;
@@ -154,38 +152,36 @@ export function addGrainBurst(
   grainCount: number,
   posFn: (r: number) => number,
   gain: number,
-  fMin = 1500,
-  fMax = 6500,
+  fMin = 900,
+  fMax = 2600,
   sr = 48000,
 ): void {
   const tmp = new Float32Array(Math.ceil(dur * sr) + 2000);
   for (let k = 0; k < grainCount; k++) {
     const pos = Math.floor(clamp(posFn(rng())) * dur * sr);
     const amp = Math.pow(rng(), 3.2) * (rng() < 0.5 ? -1 : 1);
-    const grainLen = 6 + Math.floor(rng() * rng() * 150);
+    const grainLen = 12 + Math.floor(rng() * 90);
     for (let j = 0; j < grainLen && pos + j < tmp.length; j++) {
       tmp[pos + j] += amp * (rng() * 2 - 1) * (1 - j / grainLen);
     }
   }
-  const f1 = new ChamberlinSVF(lerp(fMin, fMax, 0.12), 1.2, sr);
-  const f2 = new ChamberlinSVF(lerp(fMin, fMax, 0.45), 1.4, sr);
-  const f3 = new ChamberlinSVF(fMax, 1, sr);
-  const lpOut = new ChamberlinSVF(8200, 0.6, sr);
+  const f1 = new ChamberlinSVF(lerp(fMin, fMax, 0.25), 1.0, sr);
+  const f2 = new ChamberlinSVF(lerp(fMin, fMax, 0.7), 1.1, sr);
+  const lpOut = new ChamberlinSVF(2800, 0.7, sr);
   const start = Math.floor(at * sr);
   for (let i = 0; i < tmp.length && start + i < buf.length; i++) {
     if (start + i < 0) continue;
     const x = tmp[i];
     f1.run(x);
     f2.run(x);
-    f3.run(x);
-    buf[start + i] += gain * lpOut.run(f1.bp * 0.9 + f2.bp * 0.8 + f3.bp * 0.45);
+    buf[start + i] += gain * lpOut.run(f1.bp * 0.8 + f2.bp * 0.5);
   }
 }
 
 function normalizeBuffer(
   channels: Float32Array[],
   peak = 1,
-  {fade = 0.004, sr = 48000, dc = true} = {},
+  {fade = 0.008, sr = 48000, dc = true} = {},
 ): Float32Array[] {
   let maxAbs = 0;
   for (const ch of channels) {
@@ -269,7 +265,7 @@ function* ifftGenerator(re: Float32Array, im: Float32Array): Generator<void, voi
         re[i0] += tr;
         im[i0] += ti;
       }
-      if ((ops += half) >= 40000) {
+      if ((ops += half) >= 32768) {
         ops = 0;
         yield;
       }
@@ -285,7 +281,7 @@ interface RawAudio {
 
 function* synthSpectrumStereo(
   magSpectrum: Float32Array,
-  {seed = 1, sr = 32000, rms = 0.1, mono = 170} = {},
+  {seed = 1, sr = 24000, rms = 0.1, mono = 170} = {},
 ): Generator<void, RawAudio, unknown> {
   const halfN = magSpectrum.length;
   const N = halfN * 2;
@@ -328,10 +324,9 @@ function* synthPad({
   parts,
   bw = 26,
   seed = 1,
-  N = 1 << 17,
-  sr = 32000,
+  N = 1 << 16,
+  sr = 24000,
   mono = 170,
-  noise = null as ((freq: number) => number) | null,
   rms = 0.1,
 }: {
   f: number;
@@ -341,7 +336,6 @@ function* synthPad({
   N?: number;
   sr?: number;
   mono?: number;
-  noise?: ((freq: number) => number) | null;
   rms?: number;
 }): Generator<void, RawAudio, unknown> {
   const halfN = N >> 1;
@@ -351,7 +345,7 @@ function* synthPad({
 
   for (const [mult, amp, partBw] of parts) {
     const freq = f * mult;
-    if (freq > sr * 0.46) continue;
+    if (freq > Math.min(sr * 0.42, 4200)) continue;
     const sigmaBins =
       Math.max(binHz * 0.8, ((Math.pow(2, (partBw ?? bw) / 1200) - 1) * freq) / 2) / binHz;
     const centerBin = freq / binHz;
@@ -362,10 +356,7 @@ function* synthPad({
       const z = (bin - centerBin) / sigmaBins;
       mag[bin] += normAmp * Math.exp(-z * z);
     }
-    if (++partialCount % 24 === 0) yield;
-  }
-  if (noise) {
-    for (let bin = 1; bin < halfN; bin++) mag[bin] += noise(bin * binHz);
+    if (++partialCount % 20 === 0) yield;
   }
   yield;
   return yield* synthSpectrumStereo(mag, {seed, sr, mono, rms});
@@ -373,7 +364,7 @@ function* synthPad({
 
 function* synthNoisePad(
   shapeFn: (freqHz: number) => number,
-  {N = 1 << 17, seed = 1, sr = 32000, mono = 60, rms = 0.1} = {},
+  {N = 1 << 16, seed = 1, sr = 24000, mono = 80, rms = 0.09} = {},
 ): Generator<void, RawAudio, unknown> {
   const halfN = N >> 1;
   const mag = new Float32Array(halfN);
@@ -383,124 +374,91 @@ function* synthNoisePad(
   return yield* synthSpectrumStereo(mag, {seed, sr, mono, rms});
 }
 
-function createReverbIR(
-  durSec: number,
-  {seed = 1, pre = 0, damp = 3, bright = 1, sr = 48000, early = 0} = {},
-): () => Generator<void, RawAudio, unknown> {
+function createHallReverbIR(durSec = 2.4, sr = 48000): () => Generator<void, RawAudio, unknown> {
   return function* () {
     const len = Math.floor(durSec * sr);
     const channels = [new Float32Array(len), new Float32Array(len)];
     for (let chIdx = 0; chIdx < 2; chIdx++) {
-      const rng = xorshift32(seed + chIdx * 7);
+      const rng = xorshift32(1875 + chIdx * 7);
       const buf = channels[chIdx];
       let lp1 = 0;
       let lp2 = 0;
-      const preSamples = Math.floor(pre * sr);
+      const preSamples = Math.floor(0.018 * sr);
       for (let i = preSamples; i < len; i++) {
         const u = (i - preSamples) / Math.max(1, len - preSamples);
-        const coeff = clamp(0.62 * bright * Math.exp(-damp * u) + 0.03, 0.01, 1);
+        // Dark, velvety high-damped cathedral decay (zero metallic ring)
+        const coeff = clamp(0.32 * Math.exp(-4.0 * u) + 0.02, 0.01, 0.55);
         lp1 += (rng() * 2 - 1 - lp1) * coeff;
-        lp2 += (lp1 - lp2) * clamp(coeff * 1.6, 0, 1);
-        buf[i] =
-          (lp2 * Math.exp(-6.2 * u) * Math.min(1, (i - preSamples) / (0.012 * sr))) /
-          Math.sqrt(coeff);
+        lp2 += (lp1 - lp2) * clamp(coeff * 1.4, 0, 0.65);
+        buf[i] = lp2 * Math.exp(-5.8 * u) * Math.min(1, (i - preSamples) / (0.014 * sr));
         if ((i & 16383) === 0) yield;
       }
-      for (let tap = 0; tap < early; tap++) {
-        const pos = Math.floor((0.004 + 0.05 * Math.pow(rng(), 1.3)) * sr);
-        if (pos < len) buf[pos] += (rng() < 0.5 ? -1 : 1) * 0.5 * Math.exp(-tap * 0.12);
-      }
-      let xPrev = 0;
-      let yPrev = 0;
-      for (let i = 0; i < len; i++) {
-        const x = buf[i];
-        yPrev = x - xPrev + 0.985 * yPrev;
-        xPrev = x;
-        buf[i] = yPrev;
-      }
+      // Calibrate wet IR RMS manually (~0.025 peak, normalize = false on ConvolverNode)
+      normalizeBuffer([buf], 0.035, {fade: 0.12, sr, dc: true});
     }
     return {ch: channels, sr};
   };
 }
 
-// --- Exact PADsynth Spectral Definitions from audio-foley-and-beds.js ---
+// --- Clean 7-Patch Orchestral Spectra (Zero Breath Hiss / Metallic Hum) ---
 const harmonicPartials = (count: number, ampFn: (n: number) => number): [number, number][] =>
   Array.from({length: count}, (_, i) => [i + 1, ampFn(i + 1)] as [number, number]).filter(
     pair => pair[1] > 1e-4,
   );
 
 const FORMANT_CHOIR = [
-  [700, 190, 1],
-  [1150, 210, 0.55],
-  [2700, 420, 0.16],
-  [3500, 500, 0.06],
+  [520, 170, 1.0],
+  [980, 190, 0.52],
+  [2150, 320, 0.12],
 ] as const;
 
 const FORMANT_OO = [
-  [330, 120, 1],
-  [720, 170, 0.34],
-  [2350, 380, 0.035],
+  [330, 120, 1.0],
+  [700, 160, 0.34],
 ] as const;
 
 const formantEnvelope =
   (baseFreq: number, formants: readonly (readonly [number, number, number])[]) => (mult: number) => {
     const freq = baseFreq * mult;
+    if (freq > 3200) return 0;
     let amp = 0;
     for (const [center, width, weight] of formants) {
       amp += weight * Math.exp(-(((freq - center) / width) ** 2));
     }
-    return amp / Math.pow(mult, 0.55) + 0.012 / mult;
+    return amp / Math.pow(mult, 0.62) + 0.01 / mult;
   };
 
-export type PadName =
-  | 'room'
-  | 'pink'
-  | 'brown'
-  | 'low'
-  | 'warm'
-  | 'strings'
-  | 'air'
-  | 'iron'
-  | 'choir'
-  | 'oo'
-  | 'glass';
+export type PadName = 'low' | 'warm' | 'strings' | 'choir' | 'oo' | 'glass' | 'wind';
 
 const PAD_BASE_FREQ: Record<PadName, number> = {
-  room: 1,
-  pink: 1,
-  brown: 1,
   low: H(2),
   warm: H(4),
   strings: H(6),
-  air: H(12),
-  iron: H(3),
   choir: H(6),
   oo: H(8),
   glass: H(12),
+  wind: 1,
 };
 
 function makePadGenerator(
   name: PadName,
-  {N = 1 << 17, sr = 32000} = {},
+  {N = 1 << 16, sr = 24000} = {},
 ): Generator<void, RawAudio, unknown> {
   switch (name) {
-    case 'room':
+    case 'wind':
+      // Ultra-clean mountain valley breeze: strictly zeroed above 900 Hz (zero static hiss)
       return synthNoisePad(
         freq =>
-          freq < 28
+          freq < 34 || freq >= 900
             ? 0
-            : (1 / Math.pow(freq, 1.05) / (1 + (freq / 900) ** 2)) *
-              (1 + 0.8 * Math.exp(-(((freq - 210) / 60) ** 2))),
-        {N, seed: 33, sr, mono: 60},
+            : (Math.exp(-Math.pow((freq - 240) / 260, 2)) / Math.sqrt(freq)) *
+              smoothstep((900 - freq) / 240),
+        {N, seed: 31, sr, mono: 80, rms: 0.085},
       );
-    case 'pink':
-      return synthNoisePad(freq => (freq < 20 ? 0 : 1 / Math.sqrt(freq)), {N, seed: 31, sr, mono: 60});
-    case 'brown':
-      return synthNoisePad(freq => (freq < 24 ? 0 : 1 / freq), {N, seed: 32, sr, mono: 60});
     case 'low':
       return synthPad({
         f: H(2),
-        parts: harmonicPartials(24, n => Math.pow(n, -1.25) / (1 + (n * H(2) / 900) ** 2)),
+        parts: harmonicPartials(20, n => Math.pow(n, -1.3) / (1 + (n * H(2) / 800) ** 2)),
         bw: 16,
         seed: 12,
         N,
@@ -510,7 +468,7 @@ function makePadGenerator(
     case 'warm':
       return synthPad({
         f: H(4),
-        parts: harmonicPartials(16, n => Math.pow(n, -1.7) / (1 + (n * H(4) / 1500) ** 2)),
+        parts: harmonicPartials(16, n => Math.pow(n, -1.75) / (1 + (n * H(4) / 1400) ** 2)),
         bw: 20,
         seed: 13,
         N,
@@ -520,59 +478,24 @@ function makePadGenerator(
       return synthPad({
         f: H(6),
         parts: harmonicPartials(
-          30,
+          26,
           n =>
-            (Math.pow(n, -1.15) * (1 + 0.7 * Math.exp(-(((n * H(6) - 480) / 260) ** 2)))) /
-            (1 + (n * H(6) / 3400) ** 2),
+            (Math.pow(n, -1.2) * (1 + 0.7 * Math.exp(-(((n * H(6) - 480) / 260) ** 2)))) /
+            (1 + (n * H(6) / 2600) ** 2),
         ),
         bw: 26,
         seed: 11,
         N,
         sr,
       });
-    case 'air':
-      return synthPad({
-        f: H(12),
-        parts: [
-          [1, 1, 60],
-          [2, 0.5, 90],
-          [3, 0.22, 110],
-          [4, 0.16, 130],
-          [6, 0.07, 150],
-        ],
-        bw: 80,
-        seed: 19,
-        N,
-        sr,
-        noise: freq => 0.008 * Math.exp(-(((freq - 900) / 900) ** 2)),
-      });
-    case 'iron':
-      return synthPad({
-        f: H(3),
-        parts: [
-          [1, 1, 12],
-          [1.47, 0.5, 14],
-          [2.09, 0.5, 12],
-          [2.56, 0.3, 12],
-          [3.41, 0.2, 14],
-          [4.53, 0.1, 14],
-          [6.2, 0.05, 16],
-        ],
-        bw: 12,
-        seed: 20,
-        N,
-        sr,
-      });
     case 'choir':
       return synthPad({
         f: H(6),
-        parts: harmonicPartials(24, formantEnvelope(H(6), FORMANT_CHOIR)),
+        parts: harmonicPartials(20, formantEnvelope(H(6), FORMANT_CHOIR)),
         bw: 32,
         seed: 14,
         N,
         sr,
-        noise: freq =>
-          freq > 300 && freq < 5000 ? 0.0014 * Math.exp(-(((freq - 2400) / 1500) ** 2)) : 0,
       });
     case 'oo':
       return synthPad({
@@ -582,18 +505,15 @@ function makePadGenerator(
         seed: 15,
         N,
         sr,
-        noise: freq =>
-          freq > 300 && freq < 5000 ? 0.0016 * Math.exp(-(((freq - 2400) / 1500) ** 2)) : 0,
       });
     case 'glass':
       return synthPad({
         f: H(12),
         parts: [
           [1, 1, 5],
-          [2, 0.16, 8],
-          [2.71, 0.1, 10],
-          [5.15, 0.03, 14],
-          [0.5, 0.05, 4],
+          [2, 0.14, 8],
+          [2.71, 0.06, 10],
+          [0.5, 0.06, 4],
         ],
         bw: 5,
         seed: 16,
@@ -604,7 +524,6 @@ function makePadGenerator(
   }
 }
 
-/** Synchronous PADsynth helper for unit testing & verification. */
 export function synthesizePadLoopSync(
   name: PadName,
   {N = 1 << 15, sr = 24000} = {},
@@ -616,8 +535,7 @@ export function synthesizePadLoopSync(
 }
 
 /**
- * Exact `makePluck` Karplus-Strong waveguide from `audio-foley-and-beds.js` with
- * comb-offset brightness, 210 Hz soundboard body resonance, and warm 3.6 kHz LP.
+ * Clean warm silk-string Karplus-Strong waveguide (`buildPluckSample`) capped cleanly under 2.4 kHz.
  */
 export function buildPluckSample(freq: number, seed = 42): [Float32Array, Float32Array] {
   const dur = freq > 400 ? 2.0 : 2.8;
@@ -630,18 +548,18 @@ export function buildPluckSample(freq: number, seed = 42): [Float32Array, Float3
   const ringLen = N + 1;
   let lp = 0;
   for (let i = 0; i < ringLen; i++) {
-    lp += (rng() * 2 - 1 - lp) * 0.42;
+    lp += (rng() * 2 - 1 - lp) * 0.28;
     ring[i] = lp;
   }
   const combOffset = Math.max(1, Math.floor(N * 0.19));
   const orig = ring.slice();
   for (let i = 0; i < ringLen; i++) {
-    ring[i] = orig[i] - 0.85 * orig[(i + combOffset) % ringLen];
+    ring[i] = orig[i] - 0.72 * orig[(i + combOffset) % ringLen];
   }
   let idx = 0;
   let dampState = 0;
   const decay = Math.exp(-6.91 / (freq * (freq > 400 ? 1.5 : 2.4)));
-  const dampCoeff = 0.36;
+  const dampCoeff = 0.44;
   for (let i = 0; i < buf.length; i++) {
     const s0 = ring[idx];
     const s1 = ring[(idx + 1) % ringLen];
@@ -650,29 +568,27 @@ export function buildPluckSample(freq: number, seed = 42): [Float32Array, Float3
     buf[i] = s0;
     idx = (idx + 1) % ringLen;
   }
-  const body = new ChamberlinSVF(210, 1.6, 48000);
-  const airLp = new ChamberlinSVF(3600, 0.6, 48000);
+  const body = new ChamberlinSVF(210, 1.5, 48000);
+  const airLp = new ChamberlinSVF(2200, 0.65, 48000);
   const R = new Float32Array(buf.length);
   for (let i = 0; i < buf.length; i++) {
     body.run(buf[i]);
-    const shaped = airLp.run(buf[i] + body.bp * 0.7) * Math.min(1, i / 40);
+    const shaped = airLp.run(buf[i] + body.bp * 0.65) * Math.min(1, i / 55);
     buf[i] = shaped;
-    // Slight wooden air propagation offset on R for organic spatial width
     R[i] = i >= 18 ? buf[i - 18] * 0.96 + body.lp * 0.04 : shaped * 0.92;
   }
   const norm = normalizeBuffer([buf, R], 0.34, {fade: 0.5, sr: 48000});
   return [norm[0], norm[1]];
 }
 
-// --- Authentic Multi-Variant Foley Recipes (distilled from audio-foley-and-beds.js) ---
+// --- Clean Warm Multi-Variant Foley Recipes (Zero Buzz / Static Crackle) ---
 type FoleyKey =
-  | 'paper'
+  | 'silk'
   | 'whoosh'
   | 'thud'
   | 'sub'
   | 'wave'
   | 'drip'
-  | 'creak'
   | 'boom'
   | 'slam'
   | 'riser'
@@ -683,23 +599,15 @@ const FOLEY_SPECS: Record<
   FoleyKey,
   {variants: number; prio: number; make: (rng: () => number, v: number) => Float32Array[] | Generator<void, Float32Array[], unknown>}
 > = {
-  paper: {
-    variants: 4,
+  silk: {
+    variants: 3,
     prio: 0.35,
     make: (rng, v) => {
-      const [buf] = allocBuffers(0.5);
-      addGrainBurst(buf, rng, 0, 0.34 + 0.1 * rng(), 260, r => Math.pow(r, 1.5), 1);
-      addNoise(
-        buf,
-        rng,
-        0,
-        0.24,
-        'bp',
-        u => 2300 + 900 * Math.sin(u * 9 + v),
-        0.7,
-        u => 0.07 * Math.sin(Math.PI * Math.pow(u, 0.6)) * (0.6 + 0.4 * Math.sin(u * 47 + v)),
-      );
-      return normalizeBuffer([buf], 0.34, {fade: 0.06});
+      const [chL, chR] = allocBuffers(0.55, 2);
+      const env = (u: number) => Math.sin(Math.PI * Math.pow(u, 0.72)) * expDecay(u, 1.8);
+      addNoise(chL, rng, 0, 0.52, 'bp', u => 320 + 520 * Math.sin(u * Math.PI) + v * 45, 0.75, env);
+      addNoise(chR, rng, 0.02, 0.5, 'bp', u => 340 + 480 * Math.sin(u * Math.PI) + v * 45, 0.75, env);
+      return normalizeBuffer([chL, chR], 0.28, {fade: 0.08});
     },
   },
   whoosh: {
@@ -713,16 +621,16 @@ const FOLEY_SPECS: Record<
         return s * s;
       };
       const cutoff = (u: number) =>
-        260 +
-        1500 * Math.pow(u < peak ? smoothstep(u / peak) : smoothstep((1 - u) / (1 - peak)), 1.6) *
-          (u < peak ? 1 : 0.8) +
-        200 * u;
-      addNoise(chL, rng, 0, 0.9, 'bp', cutoff, 0.8, u => env(u) * (1.25 - u * 0.9));
-      addNoise(chR, rng, 0.015, 0.9, 'bp', u => cutoff(u) * 1.05, 0.8, u => env(u) * (0.45 + u * 0.9));
+        180 +
+        740 * Math.pow(u < peak ? smoothstep(u / peak) : smoothstep((1 - u) / (1 - peak)), 1.5) *
+          (u < peak ? 1 : 0.75) +
+        90 * u;
+      addNoise(chL, rng, 0, 0.9, 'bp', cutoff, 0.75, u => env(u) * (1.2 - u * 0.85));
+      addNoise(chR, rng, 0.015, 0.9, 'bp', u => cutoff(u) * 1.04, 0.75, u => env(u) * (0.45 + u * 0.85));
       for (const ch of [chL, chR]) {
-        addNoise(ch, rng, 0, 0.9, 'lp', u => 160 + 160 * env(u), 0.7, u => env(u) * 0.7);
+        addNoise(ch, rng, 0, 0.9, 'lp', u => 130 + 130 * env(u), 0.7, u => env(u) * 0.65);
       }
-      return normalizeBuffer([chL, chR], 0.32);
+      return normalizeBuffer([chL, chR], 0.30, {fade: 0.08});
     },
   },
   thud: {
@@ -730,11 +638,11 @@ const FOLEY_SPECS: Record<
     prio: 0.7,
     make: rng => {
       const [buf] = allocBuffers(0.6);
-      addSweep(buf, 0, 0.5, u => 44 + 40 * expDecay(u, 14), u => expDecay(u, 6) * Math.min(1, u * 90));
-      addModal(buf, 118 + rng() * 12, 0.4, 0.16, {atk: 0.003});
-      addModal(buf, 205 + rng() * 20, 0.2, 0.09, {atk: 0.002});
-      addNoise(buf, rng, 0, 0.07, 'lp', u => lerp(1400, 200, u), 0.7, u => 0.5 * expDecay(u, 4));
-      return normalizeBuffer([buf], 0.46);
+      addSweep(buf, 0, 0.5, u => 44 + 40 * expDecay(u, 14), u => expDecay(u, 6) * Math.min(1, u * 60));
+      addModal(buf, 118 + rng() * 12, 0.4, 0.16, {atk: 0.004});
+      addModal(buf, 205 + rng() * 20, 0.2, 0.09, {atk: 0.003});
+      addNoise(buf, rng, 0, 0.07, 'lp', u => lerp(900, 160, u), 0.7, u => 0.35 * expDecay(u, 4));
+      return normalizeBuffer([buf], 0.46, {fade: 0.04});
     },
   },
   sub: {
@@ -758,29 +666,18 @@ const FOLEY_SPECS: Record<
     variants: 2,
     prio: 0.85,
     make: function* (rng) {
-      const [chL, chR] = allocBuffers(3.2, 2);
+      const [chL, chR] = allocBuffers(3.0, 2);
       const env = (u: number) =>
         u < 0.38 ? Math.pow(smoothstep(u / 0.38), 1.6) : Math.pow(1 - (u - 0.38) / 0.62, 2.1);
       for (const [ch, delay] of [
         [chL, 0] as const,
         [chR, 0.04] as const,
       ]) {
-        addNoise(ch, rng, delay, 3.1, 'lp', u => 180 + 1500 * env(u), 0.6, u => env(u));
+        addNoise(ch, rng, delay, 2.9, 'lp', u => 120 + 560 * env(u), 0.65, u => env(u));
         yield;
-        addNoise(
-          ch,
-          rng,
-          delay + 0.25,
-          2.8,
-          'bp',
-          u => 3400 - 1200 * u,
-          0.7,
-          u => 0.16 * Math.pow(env(u), 1.4) * (0.7 + 0.3 * Math.sin(u * 60 + delay * 40)),
-        );
-        yield;
-        addNoise(ch, rng, 0, 2.9, 'lp', () => 130, 0.7, u => 0.9 * env(u));
+        addNoise(ch, rng, 0, 2.8, 'lp', () => 110, 0.7, u => 0.85 * env(u));
       }
-      return normalizeBuffer([chL, chR], 0.28, {fade: 0.2});
+      return normalizeBuffer([chL, chR], 0.26, {fade: 0.24});
     },
   },
   drip: {
@@ -788,60 +685,22 @@ const FOLEY_SPECS: Record<
     prio: 1.0,
     make: (_rng, v) => {
       const [buf] = allocBuffers(0.32);
-      const baseFreq = 620 + v * 130;
-      addModal(buf, 1900, 0.12, 0.01);
+      const baseFreq = 520 + v * 95;
       addSweep(
         buf,
         0.012,
         0.2,
-        u => baseFreq * (1 + 0.75 * u * u),
-        u => expDecay(u, 4.4) * Math.min(1, u * 22) * (u > 0.9 ? (1 - u) * 10 : 1),
+        u => baseFreq * (1 + 0.65 * u * u),
+        u => expDecay(u, 4.6) * Math.min(1, u * 20) * (u > 0.9 ? (1 - u) * 10 : 1),
       );
       addSweep(
         buf,
         0.1,
         0.14,
-        u => baseFreq * 1.7 * (1 + 0.5 * u * u),
-        u => 0.26 * expDecay(u, 5) * Math.min(1, u * 20) * (u > 0.9 ? (1 - u) * 10 : 1),
+        u => baseFreq * 1.5 * (1 + 0.45 * u * u),
+        u => 0.24 * expDecay(u, 5.2) * Math.min(1, u * 18) * (u > 0.9 ? (1 - u) * 10 : 1),
       );
-      return normalizeBuffer([buf], 0.22);
-    },
-  },
-  creak: {
-    variants: 2,
-    prio: 1.05,
-    make: rng => {
-      const [buf] = allocBuffers(1.3);
-      const exc = new Float32Array(buf.length);
-      let t = 0.02;
-      const f0 = 34 + rng() * 22;
-      const f1 = f0 * (1.5 + rng());
-      while (t < 1.1) {
-        const u = t / 1.1;
-        const rate = lerp(f0, f1, Math.sin(u * Math.PI * (0.6 + 0.4 * rng()))) * (1 + 0.12 * Math.sin(u * 23));
-        const amp = Math.sin(Math.PI * Math.min(1, u * 1.02)) * (0.5 + 0.5 * rng());
-        const idx = Math.floor(t * 48000);
-        for (let k = 0; k < 40 && idx + k < exc.length; k++) {
-          exc[idx + k] += amp * (rng() * 2 - 1) * 0.4 + (k < 14 ? amp : 0);
-        }
-        t += (1 / rate) * (0.85 + 0.3 * rng());
-      }
-      const modes = [
-        [310 + rng() * 60, 14, 1],
-        [540 + rng() * 90, 18, 0.9],
-        [890 + rng() * 120, 16, 0.6],
-        [1380 + rng() * 150, 14, 0.35],
-        [2300, 8, 0.16],
-      ].map(([freq, q, g]) => [new ChamberlinSVF(freq, q), g] as const);
-      for (let i = 0; i < buf.length; i++) {
-        let sum = 0;
-        for (const [svf, g] of modes) {
-          svf.run(exc[i]);
-          sum += svf.bp * g;
-        }
-        buf[i] = sum;
-      }
-      return normalizeBuffer([buf], 0.26, {fade: 0.05});
+      return normalizeBuffer([buf], 0.20, {fade: 0.03});
     },
   },
   boom: {
@@ -853,46 +712,41 @@ const FOLEY_SPECS: Record<
         [chL, 1] as const,
         [chR, 1.003] as const,
       ]) {
-        addSweep(ch, 0, 2.3, u => (H(1) + 46 * expDecay(u, 40)) * detune, u => expDecay(u, 3.1) * Math.min(1, u * 240));
-        addSweep(ch, 0, 1.2, u => (H(2) + 30 * expDecay(u, 22)) * detune, u => 0.62 * expDecay(u, 4.2) * Math.min(1, u * 160));
-        addModal(ch, H(3) * detune, 0.34, 0.7, {atk: 0.012});
-        addModal(ch, H(4.5) * detune, 0.16, 0.45, {atk: 0.01});
+        addSweep(ch, 0, 2.3, u => (H(1) + 42 * expDecay(u, 36)) * detune, u => expDecay(u, 3.1) * Math.min(1, u * 120));
+        addSweep(ch, 0, 1.2, u => (H(2) + 26 * expDecay(u, 20)) * detune, u => 0.56 * expDecay(u, 4.2) * Math.min(1, u * 100));
+        addModal(ch, H(3) * detune, 0.30, 0.7, {atk: 0.014});
+        addModal(ch, H(4.5) * detune, 0.14, 0.45, {atk: 0.012});
         yield;
-        addNoise(ch, rng, 0, 1.9, 'lp', u => 90 + 560 * expDecay(u, 6), 0.6, u => 0.8 * expDecay(u, 3.4));
-        yield;
-        addNoise(ch, rng, 0, 0.1, 'lp', u => lerp(1700, 300, u), 0.7, u => 0.3 * expDecay(u, 3));
+        addNoise(ch, rng, 0, 1.9, 'lp', u => 85 + 360 * expDecay(u, 6), 0.65, u => 0.58 * expDecay(u, 3.5));
       }
       for (const ch of [chL, chR]) {
-        for (let i = 0; i < ch.length; i++) ch[i] = Math.tanh(ch[i] * 1.7);
+        for (let i = 0; i < ch.length; i++) ch[i] = Math.tanh(ch[i] * 0.85);
       }
-      return normalizeBuffer([chL, chR], 0.56, {fade: 0.2});
+      return normalizeBuffer([chL, chR], 0.54, {fade: 0.22});
     },
   },
   slam: {
     variants: 2,
     prio: 1.25,
     make: function* (rng) {
-      const [chL, chR] = allocBuffers(2.5, 2);
+      const [chL, chR] = allocBuffers(2.4, 2);
       for (const [ch, detune] of [
         [chL, 1] as const,
         [chR, 1.004] as const,
       ]) {
-        addSweep(ch, 0, 1.9, u => (38 + 70 * expDecay(u, 34)) * detune, u => 1.1 * expDecay(u, 4) * Math.min(1, u * 400));
-        addModal(ch, 98 * detune, 0.7, 0.6, {atk: 0.002});
-        addModal(ch, 161 * detune, 0.5, 0.42, {atk: 0.002});
-        addModal(ch, 247 * detune, 0.32, 0.3, {atk: 0.0015});
-        addModal(ch, 392 * detune, 0.12, 0.16);
+        addSweep(ch, 0, 1.85, u => (38 + 64 * expDecay(u, 30)) * detune, u => 0.95 * expDecay(u, 4) * Math.min(1, u * 150));
+        addModal(ch, 98 * detune, 0.65, 0.6, {atk: 0.004});
+        addModal(ch, 161 * detune, 0.45, 0.42, {atk: 0.004});
+        addModal(ch, 247 * detune, 0.28, 0.3, {atk: 0.003});
         yield;
-        addNoise(ch, rng, 0, 0.16, 'lp', u => 500 + 3000 * expDecay(u, 5), 0.6, u => 0.85 * expDecay(u, 4.5) * Math.min(1, u * 120));
+        addNoise(ch, rng, 0, 0.16, 'lp', u => 280 + 1100 * expDecay(u, 5), 0.65, u => 0.58 * expDecay(u, 4.5) * Math.min(1, u * 80));
         yield;
-        addNoise(ch, rng, 0.02, 2.2, 'lp', u => 110 + 900 * expDecay(u, 7), 0.6, u => 0.5 * expDecay(u, 3.6));
-        yield;
-        addGrainBurst(ch, rng, 0.05, 0.8, 130, r => Math.pow(r, 1.2), 0.12, 1200, 4200);
+        addNoise(ch, rng, 0.02, 2.0, 'lp', u => 95 + 480 * expDecay(u, 7), 0.65, u => 0.4 * expDecay(u, 3.8));
       }
       for (const ch of [chL, chR]) {
-        for (let i = 0; i < ch.length; i++) ch[i] = Math.tanh(ch[i] * 1.3);
+        for (let i = 0; i < ch.length; i++) ch[i] = Math.tanh(ch[i] * 0.85);
       }
-      return normalizeBuffer([chL, chR], 0.58, {fade: 0.3});
+      return normalizeBuffer([chL, chR], 0.55, {fade: 0.28});
     },
   },
   riser: {
@@ -909,9 +763,9 @@ const FOLEY_SPECS: Record<
             ch,
             0,
             2.3,
-            u => H(4) * detune * Math.pow(2, (s + u * 1.2) % 5) * (1 + 0.002 * s),
+            u => H(4) * detune * Math.pow(2, (s + u * 1.1) % 4) * (1 + 0.002 * s),
             u => {
-              const r = ((s + u * 1.2) % 5) / 5;
+              const r = ((s + u * 1.1) % 4) / 4;
               return (
                 0.22 *
                 Math.sin(Math.PI * r) ** 2 *
@@ -929,12 +783,12 @@ const FOLEY_SPECS: Record<
           0,
           2.3,
           'bp',
-          u => 300 * Math.pow(9, u),
-          1.1,
-          u => 0.2 * Math.pow(u, 2.4) * (u > 0.97 ? (1 - u) / 0.03 : 1),
+          u => 240 * Math.pow(4.2, u),
+          0.95,
+          u => 0.14 * Math.pow(u, 2.4) * (u > 0.97 ? (1 - u) / 0.03 : 1),
         );
       }
-      return normalizeBuffer([chL, chR], 0.28);
+      return normalizeBuffer([chL, chR], 0.26, {fade: 0.1});
     },
   },
   shimmer: {
@@ -942,38 +796,36 @@ const FOLEY_SPECS: Record<
     prio: 1.5,
     make: rng => {
       const [chL, chR] = allocBuffers(2.2, 2);
-      const scale = [16, 18, 20, 22, 24, 27, 30, 32, 33, 36, 40, 44, 48];
-      for (let k = 0; k < 46; k++) {
-        const freq = H(scale[Math.floor(rng() * scale.length)] * (rng() < 0.25 ? 2 : 1));
+      const scale = [12, 16, 18, 20, 24, 27, 30, 32, 36];
+      for (let k = 0; k < 36; k++) {
+        const freq = Math.min(3200, H(scale[Math.floor(rng() * scale.length)] * (rng() < 0.2 ? 2 : 1)));
         const at = Math.pow(rng(), 1.4) * 1.25;
-        const amp = (0.2 + rng() * 0.5) * (700 / (freq + 400));
+        const amp = (0.2 + rng() * 0.5) * (600 / (freq + 350));
         const pan = rng();
-        addModal(chL, freq * (1 + (rng() - 0.5) * 0.002), amp * (1 - pan), 0.5 + rng() * 0.5, {at, atk: 0.006, ph: rng() * 6});
-        addModal(chR, freq * (1 + (rng() - 0.5) * 0.002), amp * pan, 0.5 + rng() * 0.5, {at, atk: 0.006, ph: rng() * 6});
+        addModal(chL, freq * (1 + (rng() - 0.5) * 0.002), amp * (1 - pan), 0.5 + rng() * 0.5, {at, atk: 0.01, ph: rng() * 6});
+        addModal(chR, freq * (1 + (rng() - 0.5) * 0.002), amp * pan, 0.5 + rng() * 0.5, {at, atk: 0.01, ph: rng() * 6});
       }
-      return normalizeBuffer([chL, chR], 0.24, {fade: 0.3});
+      return normalizeBuffer([chL, chR], 0.22, {fade: 0.32});
     },
   },
   bell: {
     variants: 2,
     prio: 1.6,
     make: rng => {
-      const [chL, chR] = allocBuffers(4.2, 2);
+      const [chL, chR] = allocBuffers(4.0, 2);
       const base = H(16);
       for (const [mult, amp, decay] of [
-        [0.5, 0.3, 3.6],
-        [1, 0.9, 3.2],
-        [1.499, 0.22, 2.0],
-        [2, 0.4, 2.1],
-        [2.756, 0.18, 1.1],
-        [4.07, 0.1, 0.7],
-        [5.43, 0.05, 0.35],
+        [0.5, 0.36, 3.4],
+        [1, 0.9, 3.0],
+        [1.499, 0.20, 1.8],
+        [2, 0.34, 1.9],
+        [2.756, 0.14, 0.95],
       ] as const) {
         for (const ch of [chL, chR]) {
-          addModal(ch, base * mult * (1 + (rng() - 0.5) * 0.0016), amp, decay, {atk: 0.003, ph: rng() * 0.6});
+          addModal(ch, base * mult * (1 + (rng() - 0.5) * 0.0016), amp, decay, {atk: 0.005, ph: rng() * 0.6});
         }
       }
-      return normalizeBuffer([chL, chR], 0.34, {fade: 0.4});
+      return normalizeBuffer([chL, chR], 0.34, {fade: 0.45});
     },
   },
 };
@@ -982,28 +834,26 @@ function makeMarimbaSample(freq: number, seed: number): RawAudio {
   const [buf] = allocBuffers(1.5);
   const rng = xorshift32(seed);
   const decay = clamp(520 / freq, 0.35, 1.5);
-  addModal(buf, freq, 0.9, decay, {atk: 0.002});
-  addModal(buf, freq * 3.932, 0.16, decay * 0.28, {atk: 0.001});
-  addModal(buf, freq * 9.24, 0.05, decay * 0.09);
-  addModal(buf, freq * 2, 0.03, decay * 0.5, {atk: 0.003});
-  addNoise(buf, rng, 0, 0.014, 'lp', () => 1400, 0.7, u => 0.16 * Math.exp(-4 * u));
+  addModal(buf, freq, 0.9, decay, {atk: 0.003});
+  addModal(buf, freq * 3.932, 0.14, decay * 0.26, {atk: 0.002});
+  addModal(buf, freq * 2, 0.04, decay * 0.5, {atk: 0.004});
+  addNoise(buf, rng, 0, 0.014, 'lp', () => 1100, 0.7, u => 0.14 * Math.exp(-4 * u));
   return {ch: normalizeBuffer([buf], 0.36, {fade: 0.2}), sr: 48000};
 }
 
 function makeGlassSample(freq: number, seed: number): RawAudio {
   const rng = xorshift32(seed);
-  const [chL, chR] = allocBuffers(3.2, 2);
+  const [chL, chR] = allocBuffers(3.0, 2);
   for (const [mult, amp, decay] of [
-    [1, 0.9, 2.6],
-    [2.003, 0.14, 1.5],
-    [2.756, 0.09, 0.8],
-    [5.404, 0.03, 0.35],
+    [1, 0.9, 2.4],
+    [2.003, 0.12, 1.4],
+    [2.756, 0.06, 0.7],
   ] as const) {
     for (const ch of [chL, chR]) {
-      addModal(ch, freq * mult * (1 + (rng() - 0.5) * 0.0012), amp, decay, {atk: 0.01, ph: rng() * 0.5});
+      addModal(ch, freq * mult * (1 + (rng() - 0.5) * 0.0012), amp, decay, {atk: 0.014, ph: rng() * 0.5});
     }
   }
-  return {ch: normalizeBuffer([chL, chR], 0.3, {fade: 0.5}), sr: 48000};
+  return {ch: normalizeBuffer([chL, chR], 0.28, {fade: 0.5}), sr: 48000};
 }
 
 // --- Shared Time-Sliced Bank (zero AudioContext during warmup) ---
@@ -1020,31 +870,23 @@ const sharedBank = {
 
 function ensureSharedRecipes(lowSpec = false): void {
   if (sharedBank.recipes) return;
-  const padOpts = lowSpec ? {N: 1 << 16, sr: 24000} : {N: 1 << 17, sr: 32000};
-  const hallDur = lowSpec ? 2.6 : 4.2;
+  const padOpts = {N: 1 << 16, sr: 24000};
+  const hallDur = lowSpec ? 2.0 : 2.4;
   const recipes: Record<string, RecipeEntry> = {};
 
-  recipes['ir.room'] = {
-    prio: 0.05,
-    make: createReverbIR(0.55, {seed: 72, pre: 0.004, damp: 2.0, bright: 0.8, early: 14}),
-  };
   recipes['ir.hall'] = {
-    prio: 0.15,
-    make: createReverbIR(hallDur, {seed: 1875, pre: 0.022, damp: 3.1, bright: 0.85}),
+    prio: 0.08,
+    make: createHallReverbIR(hallDur),
   };
 
   const padOrder: readonly [PadName, number][] = [
-    ['room', 0.1],
-    ['pink', 0.2],
-    ['brown', 0.25],
-    ['low', 0.3],
-    ['warm', 0.4],
-    ['strings', 0.6],
-    ['air', 0.9],
-    ['iron', 1.1],
-    ['choir', 1.3],
-    ['oo', 1.5],
-    ['glass', 1.7],
+    ['low', 0.15],
+    ['warm', 0.25],
+    ['strings', 0.4],
+    ['wind', 0.55],
+    ['choir', 0.8],
+    ['oo', 1.0],
+    ['glass', 1.15],
   ];
   for (const [name, prio] of padOrder) {
     recipes[`pad.${name}`] = {prio, make: () => makePadGenerator(name, padOpts)};
@@ -1069,19 +911,19 @@ function ensureSharedRecipes(lowSpec = false): void {
 
   for (const oct of [4, 8, 16]) {
     recipes[`ins.pluck.${oct}`] = {
-      prio: 0.55 + oct * 0.01,
+      prio: 0.5 + oct * 0.01,
       make: () => ({ch: buildPluckSample(H(oct), oct + 5), sr: 48000}),
     };
   }
   for (const oct of [2, 4, 8]) {
     recipes[`ins.marimba.${oct}`] = {
-      prio: 1.12 + oct * 0.01,
+      prio: 1.05 + oct * 0.01,
       make: () => makeMarimbaSample(H(oct), oct + 6),
     };
   }
   for (const oct of [8, 16]) {
     recipes[`ins.glass.${oct}`] = {
-      prio: 1.55 + oct * 0.01,
+      prio: 1.35 + oct * 0.01,
       make: () => makeGlassSample(H(oct), oct + 7),
     };
   }
@@ -1194,15 +1036,15 @@ function pumpSharedBank(): void {
 }
 
 /**
- * Silently pre-computes PADsynth orchestral loops & Hall/Room convolution IRs
- * across 3 ms slices in the background before the user starts the prologue.
+ * Silently pre-computes PADsynth orchestral loops & dark Hall convolution IR
+ * across 3 ms slices without creating any premature `AudioContext`.
  */
 export function warmupPrologueAudio(lowSpec = false): void {
   ensureSharedRecipes(lowSpec);
   pumpSharedBank();
 }
 
-// --- WebAudio Utility Helpers ---
+// --- WebAudio Helpers ---
 function holdParam(param: AudioParam, at: number): void {
   try {
     if (typeof param.cancelAndHoldAtTime === 'function') {
@@ -1212,9 +1054,7 @@ function holdParam(param: AudioParam, at: number): void {
       param.cancelScheduledValues(at);
       param.setValueAtTime(cur, at);
     }
-  } catch {
-    /* Ignore mock param errors. */
-  }
+  } catch {}
 }
 
 function resampleChannel(src: Float32Array, srcSr: number, dstSr: number): Float32Array {
@@ -1238,7 +1078,6 @@ interface PadVoiceOpts {
   g?: number;
   atk?: number;
   lp?: number;
-  hp?: number;
   bp?: number;
   q?: number;
   pan?: number;
@@ -1255,10 +1094,13 @@ class PadVoice {
   private lpNode: BiquadFilterNode | null = null;
   private bpNode: BiquadFilterNode | null = null;
   private zeroSince = 0;
+  private lastGain = -1;
+  private lastLp = -1;
+  private lastBp = -1;
+  private lastDrift = -1;
   private g: number;
   private atk: number;
   private lp0: number;
-  private hp0: number;
   private bp0: number;
   private q: number;
   private pan: number;
@@ -1276,12 +1118,11 @@ class PadVoice {
     this.g = opts.g ?? 0;
     this.atk = opts.atk ?? 1.6;
     this.lp0 = opts.lp ?? 0;
-    this.hp0 = opts.hp ?? 0;
     this.bp0 = opts.bp ?? 0;
     this.q = opts.q ?? 0.65;
     this.pan = opts.pan ?? 0;
     this.bus = opts.bus ?? 'wet';
-    this.drift = opts.drift ?? 0.22;
+    this.drift = opts.drift ?? 0.16;
     this.ph = (name.charCodeAt(0) * 1.13 + freqHz * 0.017) % TAU;
     this.sp = 0.12 + ((name.charCodeAt(1 % name.length) % 10) * 0.018);
     if (this.g > 0.0005) this.begin();
@@ -1309,29 +1150,22 @@ class PadVoice {
       if (this.bp0) {
         const bp = (this.bpNode = ctx.createBiquadFilter());
         bp.type = 'bandpass';
-        bp.frequency.value = clamp(this.bp0, 30, 14000);
+        bp.frequency.value = clamp(this.bp0, 40, 2400);
         bp.Q.value = this.q;
         node.connect(bp);
         node = bp;
+        this.lastBp = this.bp0;
         this.nodes.push(bp);
       }
       if (this.lp0) {
         const lp = (this.lpNode = ctx.createBiquadFilter());
         lp.type = 'lowpass';
-        lp.frequency.value = clamp(this.lp0, 40, 18000);
+        lp.frequency.value = clamp(this.lp0, 60, 8000);
         lp.Q.value = this.q;
         node.connect(lp);
         node = lp;
+        this.lastLp = this.lp0;
         this.nodes.push(lp);
-      }
-      if (this.hp0) {
-        const hp = ctx.createBiquadFilter();
-        hp.type = 'highpass';
-        hp.frequency.value = clamp(this.hp0, 20, 8000);
-        hp.Q.value = 0.5;
-        node.connect(hp);
-        node = hp;
-        this.nodes.push(hp);
       }
 
       const amp = (this.ampNode = ctx.createGain());
@@ -1358,19 +1192,20 @@ class PadVoice {
       const offset = ((this.ph / TAU) * 0.7) * (ab.duration || 1);
       src.start(nowT, offset);
       this.src = src;
+      this.lastGain = this.g;
       amp.gain.setValueAtTime(0, nowT);
       if (this.g > 0) {
-        amp.gain.setTargetAtTime(this.g, nowT, Math.max(0.02, this.atk / 3));
+        amp.gain.setTargetAtTime(this.g, nowT, Math.max(0.03, this.atk / 3));
       }
-    } catch {
-      /* Ignore WebAudio mock / teardown errors. */
-    }
+    } catch {}
   }
 
+  /** Smooth exponential target without calling cancelAndHoldAtTime (prevents 60Hz zipper noise). */
   set(g: number, tau = 0.8): this {
     if (this.dead) return this;
-    this.g = Math.max(0, g);
-    if (this.g > 0.0005) {
+    const nextG = Math.max(0, g);
+    this.g = nextG;
+    if (nextG > 0.0005) {
       this.zeroSince = 0;
       if (!this.src) {
         this.atk = Math.max(0.05, tau * 3);
@@ -1382,28 +1217,34 @@ class PadVoice {
       this.atk = Math.max(0.05, tau * 3);
       return this;
     }
+    if (this.lastGain >= 0 && Math.abs(nextG - this.lastGain) < 0.002) return this;
     const ctx = this.host.getCtx();
     if (!ctx) return this;
-    const nowT = ctx.currentTime;
-    holdParam(this.ampNode.gain, nowT);
-    this.ampNode.gain.setTargetAtTime(this.g, nowT, Math.max(0.015, tau));
+    this.lastGain = nextG;
+    this.ampNode.gain.setTargetAtTime(nextG, ctx.currentTime, Math.max(0.025, tau));
     return this;
   }
 
   cut(freq: number, tau = 0.5): this {
-    this.lp0 = clamp(freq, 40, 18000);
+    const nextLp = clamp(freq, 60, 8000);
+    this.lp0 = nextLp;
+    if (this.lastLp >= 0 && Math.abs(nextLp - this.lastLp) < 12) return this;
     const ctx = this.host.getCtx();
     if (ctx && this.lpNode) {
-      this.lpNode.frequency.setTargetAtTime(this.lp0, ctx.currentTime, Math.max(0.02, tau));
+      this.lastLp = nextLp;
+      this.lpNode.frequency.setTargetAtTime(nextLp, ctx.currentTime, Math.max(0.03, tau));
     }
     return this;
   }
 
   band(freq: number, tau = 0.35): this {
-    this.bp0 = clamp(freq, 40, 14000);
+    const nextBp = clamp(freq, 60, 1200);
+    this.bp0 = nextBp;
+    if (this.lastBp >= 0 && Math.abs(nextBp - this.lastBp) < 12) return this;
     const ctx = this.host.getCtx();
     if (ctx && this.bpNode) {
-      this.bpNode.frequency.setTargetAtTime(this.bp0, ctx.currentTime, Math.max(0.02, tau));
+      this.lastBp = nextBp;
+      this.bpNode.frequency.setTargetAtTime(nextBp, ctx.currentTime, Math.max(0.03, tau));
     }
     return this;
   }
@@ -1429,13 +1270,17 @@ class PadVoice {
         this.drift *
           (0.65 * Math.sin(nowT * this.sp * TAU + this.ph) +
             0.35 * Math.sin(nowT * this.sp * 2.71 * TAU + this.ph * 2));
-      this.driftNode.gain.setTargetAtTime(mod, nowT, 0.25);
+      if (this.lastDrift < 0 || Math.abs(mod - this.lastDrift) >= 0.012) {
+        this.lastDrift = mod;
+        this.driftNode.gain.setTargetAtTime(mod, nowT, 0.28);
+      }
     }
   }
 
   private releaseIdle(nowT: number): void {
     const src = this.src;
     const nodes = this.nodes;
+    const amp = this.ampNode;
     this.src = null;
     this.nodes = [];
     this.ampNode = null;
@@ -1443,13 +1288,28 @@ class PadVoice {
     this.lpNode = null;
     this.bpNode = null;
     this.zeroSince = 0;
+    this.lastGain = -1;
+    this.lastLp = -1;
+    this.lastBp = -1;
+    this.lastDrift = -1;
     try {
-      src?.stop(nowT + 0.02);
-    } catch {}
-    for (const n of nodes) {
-      try {
-        n.disconnect?.();
-      } catch {}
+      amp?.gain.setTargetAtTime(0, nowT, 0.04);
+      if (src) {
+        src.onended = () => {
+          for (const n of nodes) {
+            try {
+              n.disconnect?.();
+            } catch {}
+          }
+        };
+        src.stop(nowT + 0.18);
+      }
+    } catch {
+      for (const n of nodes) {
+        try {
+          n.disconnect?.();
+        } catch {}
+      }
     }
   }
 
@@ -1490,7 +1350,7 @@ class PadVoice {
 const INTERACTIVE_PENTATONIC = [H(4), H(4.5), H(5), H(6), H(8), H(9)] as const;
 const HERO_TIMINGS = [
   {id: 'touye', at: 13.0, pan: -0.55, octFreq: H(2), foley: 'thud' as const},
-  {id: 'azao', at: 13.85, pan: -0.33, octFreq: H(2.25), foley: 'paper' as const},
+  {id: 'azao', at: 13.85, pan: -0.33, octFreq: H(2.25), foley: 'silk' as const},
   {id: 'xiemu', at: 14.7, pan: -0.11, octFreq: H(2.5), foley: 'thud' as const},
   {id: 'erxiang', at: 15.55, pan: 0.11, octFreq: H(3), foley: 'whoosh' as const},
   {id: 'amo', at: 16.4, pan: 0.33, octFreq: H(2.67), foley: 'thud' as const},
@@ -1505,9 +1365,7 @@ export class PrologueAudio {
   private mid?: GainNode;
   private wet?: GainNode;
   private hallSend?: GainNode;
-  private roomSend?: GainNode;
   private hallAttached = false;
-  private roomAttached = false;
   private readonly bufCache = new Map<string, AudioBuffer>();
   private readonly voices: PadVoice[] = [];
   private readonly pads: Record<string, PadVoice> = {};
@@ -1516,6 +1374,7 @@ export class PrologueAudio {
   private readonly variantIdx = new Map<string, number>();
   private handoffTimer?: ReturnType<typeof setTimeout>;
   private lastBreathe = -1;
+  private lastMixAt = -1;
   private lastInteractiveAt = -1;
   private ptrX = 0.5;
   private ptrY = 0.5;
@@ -1584,37 +1443,21 @@ export class PrologueAudio {
         return g;
       };
 
+      // Clean linear mastering chain (no aggressive WaveShaper clipping fuzz)
       const sum = makeG(1);
       let chainEnd: AudioNode = sum;
 
       if (typeof ctx.createDynamicsCompressor === 'function') {
         const comp = ctx.createDynamicsCompressor();
-        comp.threshold.value = -15;
-        comp.knee.value = 10;
-        comp.ratio.value = 5;
-        comp.attack.value = 0.004;
-        comp.release.value = 0.22;
-        const makeup = makeG(0.72);
+        comp.threshold.value = -14;
+        comp.knee.value = 18;
+        comp.ratio.value = 4;
+        comp.attack.value = 0.008;
+        comp.release.value = 0.25;
+        const makeup = makeG(0.65);
         chainEnd.connect(comp);
         comp.connect(makeup);
         chainEnd = makeup;
-      }
-
-      if (typeof ctx.createWaveShaper === 'function') {
-        const shaper = ctx.createWaveShaper();
-        const curve = new Float32Array(4097);
-        const knee = 0.26;
-        const ceil = 0.4;
-        for (let i = 0; i < 4097; i++) {
-          const x = (i / 4096) * 2 - 1;
-          const ax = Math.abs(x);
-          const shaped =
-            ax < knee ? ax : knee + (ceil - knee) * Math.tanh((ax - knee) / (ceil - knee));
-          curve[i] = Math.sign(x) * shaped;
-        }
-        shaper.curve = curve;
-        chainEnd.connect(shaper);
-        chainEnd = shaper;
       }
 
       const master = makeG(0);
@@ -1626,18 +1469,14 @@ export class PrologueAudio {
       const dry = makeG(1);
       const mid = makeG(1);
       const wet = makeG(1);
-      const midHallSend = makeG(0.24);
-      const midRoomSend = makeG(0.14);
-      const wetHallSend = makeG(0.68);
+      const midHallSend = makeG(0.22);
+      const wetHallSend = makeG(0.6);
       const hallSend = makeG(1);
-      const roomSend = makeG(1);
 
       dry.connect(sum);
       mid.connect(sum);
       mid.connect(midHallSend);
       midHallSend.connect(hallSend);
-      mid.connect(midRoomSend);
-      midRoomSend.connect(roomSend);
       wet.connect(sum);
       wet.connect(wetHallSend);
       wetHallSend.connect(hallSend);
@@ -1648,24 +1487,13 @@ export class PrologueAudio {
       this.mid = mid;
       this.wet = wet;
       this.hallSend = hallSend;
-      this.roomSend = roomSend;
 
-      // Queue & kick immediate slice for opening textures without blocking gesture frame
-      for (const k of [
-        'ir.room',
-        'pad.room',
-        'pad.low',
-        'pad.warm',
-        'pad.pink',
-        'pad.strings',
-        'ir.hall',
-      ]) {
+      for (const k of ['ir.hall', 'pad.low', 'pad.warm', 'pad.strings', 'pad.wind']) {
         bankNeed(k);
       }
-      bankSync('ir.room');
-      bankSync('hit.paper.0');
+      bankSync('hit.silk.0');
       bankSync('hit.whoosh.0');
-      this.attachReverbs();
+      this.attachHallReverb();
       this.createOrchestralVoices();
 
       if (ctx.state === 'suspended') {
@@ -1676,39 +1504,24 @@ export class PrologueAudio {
     }
   }
 
-  private attachReverbs(): void {
+  private attachHallReverb(): void {
     const ctx = this.ctx;
-    if (!ctx || !this.sum || typeof ctx.createConvolver !== 'function') return;
-    if (!this.roomAttached && this.roomSend) {
-      const ir = this.getAudioBuffer('ir.room', false, true);
-      if (ir) {
-        try {
-          const conv = ctx.createConvolver();
-          conv.buffer = ir;
-          const out = ctx.createGain();
-          out.gain.value = 0.78;
-          this.roomSend.connect(conv);
-          conv.connect(out);
-          out.connect(this.sum);
-          this.roomAttached = true;
-        } catch {}
-      }
+    if (this.hallAttached || !ctx || !this.sum || !this.hallSend || typeof ctx.createConvolver !== 'function') {
+      return;
     }
-    if (!this.hallAttached && this.hallSend) {
-      const ir = this.getAudioBuffer('ir.hall', false, true);
-      if (ir) {
-        try {
-          const conv = ctx.createConvolver();
-          conv.buffer = ir;
-          const out = ctx.createGain();
-          out.gain.value = 0.96;
-          this.hallSend.connect(conv);
-          conv.connect(out);
-          out.connect(this.sum);
-          this.hallAttached = true;
-        } catch {}
-      }
-    }
+    const ir = this.getAudioBuffer('ir.hall', false, true);
+    if (!ir) return;
+    try {
+      const conv = ctx.createConvolver();
+      conv.normalize = false;
+      conv.buffer = ir;
+      const out = ctx.createGain();
+      out.gain.value = 0.55;
+      this.hallSend.connect(conv);
+      conv.connect(out);
+      out.connect(this.sum);
+      this.hallAttached = true;
+    } catch {}
   }
 
   private createOrchestralVoices(): void {
@@ -1719,28 +1532,17 @@ export class PrologueAudio {
       return v;
     };
 
-    // Room & continuous cursor-steered mountain wind + river water
-    add('room', 'room', 1, {g: 0.045, atk: 0.45, bus: 'dry', drift: 0.14});
-    add('windL', 'pink', 1, {g: 0, atk: 1.4, bp: 420, q: 1.35, pan: -0.45, bus: 'mid', drift: 0.34});
-    add('windR', 'pink', 1, {g: 0, atk: 1.4, bp: 460, q: 1.35, pan: 0.45, bus: 'mid', drift: 0.34});
-    add('river', 'brown', 1, {g: 0, atk: 1.6, lp: 420, bus: 'dry', drift: 0.22});
-
-    // Sub & bronze tension
-    add('low1', 'low', H(1), {g: 0, atk: 1.8, lp: 180, bus: 'mid', drift: 0.12});
-    add('low2', 'low', H(2), {g: 0.08, atk: 0.9, lp: 240, bus: 'mid', drift: 0.16});
-    add('iron', 'iron', H(3), {g: 0, atk: 1.8, lp: 720, bus: 'wet', drift: 0.42});
-
-    // Warm D-major9 orchestra + human choir + crystalline glass shimmer
-    add('warm3', 'warm', H(3), {g: 0, atk: 1.6, lp: 640, pan: -0.22, bus: 'wet', drift: 0.2});
-    add('warm4', 'warm', H(4), {g: 0.06, atk: 1.1, lp: 580, pan: 0.2, bus: 'wet', drift: 0.22});
-    add('str6', 'strings', H(6), {g: 0, atk: 1.6, lp: 920, pan: -0.28, bus: 'wet', drift: 0.24});
-    add('str8', 'strings', H(8), {g: 0, atk: 1.8, lp: 1400, pan: 0.28, bus: 'wet', drift: 0.24});
-    add('str9', 'strings', H(9), {g: 0, atk: 2.0, lp: 1650, pan: -0.42, bus: 'wet', drift: 0.26});
-    add('choir6', 'choir', H(6), {g: 0, atk: 2.0, lp: 1500, pan: -0.2, bus: 'wet', drift: 0.28});
-    add('choir10', 'choir', H(10), {g: 0, atk: 2.2, lp: 2000, pan: 0.24, bus: 'wet', drift: 0.3});
-    add('oo12', 'oo', H(12), {g: 0, atk: 2.0, lp: 2200, pan: 0.32, bus: 'wet', drift: 0.28});
-    add('air12', 'air', H(12), {g: 0, atk: 2.2, lp: 2800, pan: -0.3, bus: 'wet', drift: 0.32});
-    add('glass12', 'glass', H(12), {g: 0, atk: 1.8, lp: 3000, pan: 0.0, bus: 'wet', drift: 0.35});
+    // Clean 10-voice orchestra + gentle LP mountain breeze (no dry room/iron/air noise)
+    add('wind', 'wind', 1, {g: 0, atk: 1.4, bp: 380, q: 0.9, pan: 0, bus: 'mid', drift: 0.25});
+    add('low1', 'low', H(1), {g: 0, atk: 1.8, lp: 180, bus: 'mid', drift: 0.10});
+    add('low2', 'low', H(2), {g: 0.08, atk: 0.9, lp: 240, bus: 'mid', drift: 0.14});
+    add('warm3', 'warm', H(3), {g: 0, atk: 1.6, lp: 620, pan: -0.22, bus: 'wet', drift: 0.18});
+    add('warm4', 'warm', H(4), {g: 0.06, atk: 1.1, lp: 580, pan: 0.2, bus: 'wet', drift: 0.18});
+    add('str6', 'strings', H(6), {g: 0, atk: 1.6, lp: 920, pan: -0.28, bus: 'wet', drift: 0.20});
+    add('str8', 'strings', H(8), {g: 0, atk: 1.8, lp: 1350, pan: 0.28, bus: 'wet', drift: 0.20});
+    add('choir6', 'choir', H(6), {g: 0, atk: 2.0, lp: 1400, pan: -0.2, bus: 'wet', drift: 0.22});
+    add('choir10', 'choir', H(10), {g: 0, atk: 2.2, lp: 1800, pan: 0.24, bus: 'wet', drift: 0.22});
+    add('glass12', 'glass', H(12), {g: 0, atk: 1.8, lp: 2600, pan: 0.0, bus: 'wet', drift: 0.26});
   }
 
   setSuspended(hidden: boolean): void {
@@ -1760,122 +1562,88 @@ export class PrologueAudio {
     const ctx = this.ctx;
     if (!ctx || this.disposed || this.baseGain <= 0.001 || ctx.state !== 'running') return;
 
-    this.attachReverbs();
+    this.attachHallReverb();
     const now = ctx.currentTime;
     if (this.lastBreathe < 0 || now - this.lastBreathe >= 0.12) {
       this.lastBreathe = now;
       for (const v of this.voices) v.breathe(now);
     }
 
-    const hold = clamp(holdWeight);
-    const holdWarm = hold * 380;
-    const holdBoost = 1 + 0.14 * hold;
-    const pBias = (this.ptrX - 0.5) * 2;
-    const yLift = 1 - this.ptrY;
     const p = this.pads;
-    if (!p.room) return;
+    // Throttle continuous PadVoice automation to <=12.5 Hz (every 80ms) to eliminate zipper buzz
+    if (p.low2 && (this.lastMixAt < 0 || now - this.lastMixAt >= 0.08)) {
+      this.lastMixAt = now;
+      const hold = clamp(holdWeight);
+      const holdWarm = hold * 340;
+      const holdBoost = 1 + 0.12 * hold;
+      const windHz = lerp(240, 560, clamp(0.5 + (this.ptrX - 0.5) * 0.4 + (0.5 - this.ptrY) * 0.5));
 
-    // Continuous 5-Act Orchestral Choreography matching The Last Boring Slide
-    if (tSec < 5.8) {
-      // Act I: Xuan Paper -> Capillary Ink Flood
-      const inkSwell = smoothRange(1.8, 5.2, tSec);
-      p.room.set(0.045 * (1 - 0.35 * inkSwell), 0.8);
-      p.windL.set(0, 0.8);
-      p.windR.set(0, 0.8);
-      p.river.set(0.045 * inkSwell, 1.2).cut(260 + 200 * inkSwell, 0.8);
-      p.low1.set(0, 0.8);
-      p.low2.set(lerp(0.08, 0.19, inkSwell), 1.0).cut(220 + 130 * inkSwell, 0.8);
-      p.iron.set(0, 0.8);
-      p.warm3.set(0, 0.8);
-      p.warm4.set(lerp(0.06, 0.15, inkSwell) * holdBoost, 1.0).cut(520 + 360 * inkSwell + holdWarm, 0.8);
-      p.str6.set(0.11 * inkSwell * holdBoost, 1.4).cut(760 + 260 * inkSwell + holdWarm, 0.8);
-      p.str8.set(0, 0.8);
-      p.str9.set(0, 0.8);
-      p.choir6.set(0, 0.8);
-      p.choir10.set(0, 0.8);
-      p.oo12.set(0, 0.8);
-      p.air12.set(0, 0.8);
-      p.glass12.set(0, 0.8);
-    } else if (tSec < 12.2) {
-      // Act II: Qianli Jiangshan Blue-Green Mountains -> Night Tension
-      const tension = smoothRange(10.0, 12.15, tSec);
-      const windHz = lerp(320, 920, smoothRange(5.8, 11.4, tSec)) * (0.82 + 0.36 * yLift);
-      p.room.set(0.02, 1.0);
-      p.windL.set(0.055 * (1 - 0.22 * pBias), 0.45).band(windHz * (1 - 0.12 * pBias), 0.35);
-      p.windR.set(0.055 * (1 + 0.22 * pBias), 0.45).band(windHz * 1.06 * (1 + 0.12 * pBias), 0.35);
-      p.river.set(0.068, 0.8).cut(380 + 260 * smoothRange(5.8, 10.5, tSec) + holdWarm * 0.4, 0.6);
-      p.low1.set(0.15 * tension, 1.0).cut(180, 0.8);
-      p.low2.set(0.19, 1.0).cut(340, 0.8);
-      p.iron.set(0.12 * tension, 1.2).cut(720 + 380 * tension, 0.8);
-      p.warm3.set(0.08 * tension, 1.0).cut(680, 0.8);
-      p.warm4.set(0.15 * (1 - 0.35 * tension) * holdBoost, 1.0).cut(980 + holdWarm, 0.8);
-      p.str6.set(0.14 * holdBoost, 1.0).cut(1200 + 320 * tension + holdWarm, 0.8);
-      p.str8.set(0.08 * smoothRange(7.4, 11.2, tSec) * holdBoost, 1.2).cut(1400 + holdWarm, 0.8);
-      p.str9.set(0.075 * holdBoost, 1.2).cut(1500 + holdWarm, 0.8);
-      p.choir6.set(0, 0.8);
-      p.choir10.set(0, 0.8);
-      p.oo12.set(0.052 * (1 - 0.7 * tension) * holdBoost, 1.2).cut(1800, 0.8);
-      p.air12.set(0.048 * holdBoost, 1.4).cut(2400, 0.8);
-      p.glass12.set(0.022, 1.2);
-    } else if (tSec < 18.8) {
-      // Act III: Wuxia Sword Cleave & Six Heroes Assembly
-      const swell = Math.sin(Math.PI * smoothRange(12.2, 18.8, tSec) * 0.92 + 0.08);
-      const windHz = lerp(620, 1280, swell) * (0.8 + 0.4 * yLift);
-      p.room.set(0.015, 0.8);
-      p.windL.set(0.064 * (0.6 + 0.4 * swell) * (1 - 0.25 * pBias), 0.4).band(windHz * (1 - 0.14 * pBias), 0.3);
-      p.windR.set(0.064 * (0.6 + 0.4 * swell) * (1 + 0.25 * pBias), 0.4).band(windHz * 1.06 * (1 + 0.14 * pBias), 0.3);
-      p.river.set(0.035, 1.0).cut(340, 0.8);
-      p.low1.set(0.21 * (0.7 + 0.3 * swell), 0.8).cut(190, 0.6);
-      p.low2.set(0.23 * (0.75 + 0.25 * swell), 0.8).cut(320 + 120 * swell, 0.6);
-      p.iron.set(0.14 * (0.6 + 0.4 * swell), 0.9).cut(960 + 520 * swell, 0.6);
-      p.warm3.set(0.14 * holdBoost, 1.0).cut(820 + holdWarm, 0.8);
-      p.warm4.set(0.09 * holdBoost, 1.0).cut(1040 + holdWarm, 0.8);
-      p.str6.set(0.15 * holdBoost, 1.0).cut(1420 + 480 * swell + holdWarm, 0.8);
-      p.str8.set(0.11 * holdBoost, 1.0).cut(1720 + holdWarm, 0.8);
-      p.str9.set(0.085 * holdBoost, 1.2).cut(1850 + holdWarm, 0.8);
-      p.choir6.set(0.04 * smoothRange(15.2, 18.2, tSec), 1.4).cut(1400, 1.0);
-      p.choir10.set(0, 0.8);
-      p.oo12.set(0, 0.8);
-      p.air12.set(0.04, 1.2);
-      p.glass12.set(0.018, 1.0);
-    } else if (tSec < 21.0) {
-      // Act IV: Line-style Vacuum Collapse -> Near-Silence Breathing Slit
-      for (const [k, v] of Object.entries(p)) {
-        if (k === 'glass12') v.set(0.018, 0.18).cut(1600, 0.2);
-        else v.set(0, 0.14).cut(120, 0.14);
+      if (tSec < 5.8) {
+        const inkSwell = smoothRange(1.8, 5.2, tSec);
+        p.wind.set(0, 0.8);
+        p.low1.set(0, 0.8);
+        p.low2.set(lerp(0.08, 0.19, inkSwell), 1.0).cut(220 + 130 * inkSwell, 0.8);
+        p.warm3.set(0, 0.8);
+        p.warm4.set(lerp(0.06, 0.15, inkSwell) * holdBoost, 1.0).cut(520 + 340 * inkSwell + holdWarm, 0.8);
+        p.str6.set(0.11 * inkSwell * holdBoost, 1.4).cut(760 + 240 * inkSwell + holdWarm, 0.8);
+        p.str8.set(0, 0.8);
+        p.choir6.set(0, 0.8);
+        p.choir10.set(0, 0.8);
+        p.glass12.set(0, 0.8);
+      } else if (tSec < 12.2) {
+        const tension = smoothRange(10.0, 12.15, tSec);
+        p.wind.set(0.028, 0.6).band(windHz, 0.45);
+        p.low1.set(0.15 * tension, 1.0).cut(180, 0.8);
+        p.low2.set(0.19, 1.0).cut(340, 0.8);
+        p.warm3.set(0.09 * tension, 1.0).cut(680, 0.8);
+        p.warm4.set(0.15 * (1 - 0.35 * tension) * holdBoost, 1.0).cut(940 + holdWarm, 0.8);
+        p.str6.set(0.14 * holdBoost, 1.0).cut(1180 + 280 * tension + holdWarm, 0.8);
+        p.str8.set(0.085 * smoothRange(7.4, 11.2, tSec) * holdBoost, 1.2).cut(1350 + holdWarm, 0.8);
+        p.choir6.set(0, 0.8);
+        p.choir10.set(0, 0.8);
+        p.glass12.set(0.02, 1.2);
+      } else if (tSec < 18.8) {
+        const swell = Math.sin(Math.PI * smoothRange(12.2, 18.8, tSec) * 0.92 + 0.08);
+        p.wind.set(0.032 * (0.65 + 0.35 * swell), 0.5).band(windHz * 1.15, 0.4);
+        p.low1.set(0.21 * (0.7 + 0.3 * swell), 0.8).cut(190, 0.6);
+        p.low2.set(0.23 * (0.75 + 0.25 * swell), 0.8).cut(320 + 110 * swell, 0.6);
+        p.warm3.set(0.14 * holdBoost, 1.0).cut(800 + holdWarm, 0.8);
+        p.warm4.set(0.09 * holdBoost, 1.0).cut(1020 + holdWarm, 0.8);
+        p.str6.set(0.15 * holdBoost, 1.0).cut(1380 + 420 * swell + holdWarm, 0.8);
+        p.str8.set(0.11 * holdBoost, 1.0).cut(1620 + holdWarm, 0.8);
+        p.choir6.set(0.045 * smoothRange(15.2, 18.2, tSec), 1.4).cut(1350, 1.0);
+        p.choir10.set(0, 0.8);
+        p.glass12.set(0.016, 1.0);
+      } else if (tSec < 21.0) {
+        for (const [k, v] of Object.entries(p)) {
+          if (k === 'glass12') v.set(0.016, 0.18).cut(1500, 0.2);
+          else v.set(0, 0.14).cut(120, 0.14);
+        }
+      } else {
+        const lu = smoothRange(21.0, 26.0, tSec);
+        const open = smoothstep(lu * 2.2);
+        const settle = lerp(1.0, 0.56, smoothRange(23.8, 26.0, tSec));
+        const lpBloom = lerp(280, 4800, Math.pow(open, 0.82)) * settle + holdWarm;
+        p.wind.set(0, 0.35);
+        p.low1.set(0.13 * open * settle, 0.4).cut(220, 0.4);
+        p.low2.set(0.22 * open * settle, 0.35).cut(420 + 240 * open, 0.4);
+        p.warm3.set(0.14 * open * settle * holdBoost, 0.4).cut(lpBloom * 0.65, 0.4);
+        p.warm4.set(0.16 * open * settle * holdBoost, 0.4).cut(lpBloom * 0.78, 0.4);
+        p.str6.set(0.17 * open * settle * holdBoost, 0.35).cut(lpBloom, 0.4);
+        p.str8.set(0.14 * open * settle * holdBoost, 0.35).cut(lpBloom, 0.4);
+        p.choir6.set(0.12 * open * settle * holdBoost, 0.45).cut(lpBloom, 0.45);
+        p.choir10.set(0.095 * open * settle * holdBoost, 0.45).cut(lpBloom, 0.45);
+        p.glass12.set(0.058 * open * settle, 0.4).cut(lpBloom, 0.4);
       }
-    } else {
-      // Act V: Daybreak Cathedral Sunrise Chord &「开卷」Seal Stamp
-      const lu = smoothRange(21.0, 26.0, tSec);
-      const open = smoothstep(lu * 2.2);
-      const settle = lerp(1.0, 0.56, smoothRange(23.8, 26.0, tSec));
-      const lpBloom = lerp(280, 6200, Math.pow(open, 0.82)) * settle + holdWarm;
-      p.room.set(0.04 * Math.sin(Math.PI * lu), 0.35);
-      p.windL.set(0, 0.3);
-      p.windR.set(0, 0.3);
-      p.river.set(0.045 * open * settle, 0.5).cut(620 * settle, 0.5);
-      p.low1.set(0.13 * open * settle, 0.4).cut(220, 0.4);
-      p.low2.set(0.22 * open * settle, 0.35).cut(420 + 260 * open, 0.4);
-      p.iron.set(0, 0.3);
-      p.warm3.set(0.14 * open * settle * holdBoost, 0.4).cut(lpBloom * 0.65, 0.4);
-      p.warm4.set(0.16 * open * settle * holdBoost, 0.4).cut(lpBloom * 0.78, 0.4);
-      p.str6.set(0.17 * open * settle * holdBoost, 0.35).cut(lpBloom, 0.4);
-      p.str8.set(0.14 * open * settle * holdBoost, 0.35).cut(lpBloom, 0.4);
-      p.str9.set(0.10 * open * settle * holdBoost, 0.4).cut(lpBloom, 0.4);
-      p.choir6.set(0.12 * open * settle * holdBoost, 0.45).cut(lpBloom, 0.45);
-      p.choir10.set(0.095 * open * settle * holdBoost, 0.45).cut(lpBloom, 0.45);
-      p.oo12.set(0.06 * open * settle, 0.5);
-      p.air12.set(0.055 * open * settle, 0.5);
-      p.glass12.set(0.068 * open * settle, 0.4).cut(lpBloom, 0.4);
     }
 
-    // Physical Foley & Reverberant Instrumental Cues (zero monotonous scale plinks)
-    this.fireOnce('act1Paper', tSec >= 0.08, () => {
-      this.playHit('paper', {g: 0.72, rate: 0.92, pan: -0.15, bus: 'mid'});
-      this.playHit('whoosh', {g: 0.35, rate: 0.85, bus: 'wet'});
+    // Narrative & Physical Foley Cues
+    this.fireOnce('act1Silk', tSec >= 0.08, () => {
+      this.playHit('silk', {g: 0.65, rate: 0.92, pan: -0.15, bus: 'mid'});
+      this.playHit('whoosh', {g: 0.32, rate: 0.85, bus: 'wet'});
     });
     this.fireOnce('act1Brush', tSec >= 0.55, () =>
-      this.playHit('paper', {g: 0.64, rate: 0.82, pan: 0.18, bus: 'dry'}),
+      this.playHit('silk', {g: 0.58, rate: 0.82, pan: 0.18, bus: 'dry'}),
     );
     this.fireOnce('act1InkFlood', tSec >= 1.92, () => {
       this.playHit('thud', {g: 0.46, rate: 0.78, bus: 'mid'});
@@ -1890,62 +1658,59 @@ export class PrologueAudio {
     );
 
     this.fireOnce('act2Reveal', tSec >= 5.8, () => {
-      this.playHit('whoosh', {g: 0.52, rate: 0.88, bus: 'wet'});
-      this.playHit('wave', {g: 0.48, rate: 1.0, bus: 'wet'});
+      this.playHit('whoosh', {g: 0.50, rate: 0.88, bus: 'wet'});
+      this.playHit('wave', {g: 0.46, rate: 1.0, bus: 'wet'});
     });
     this.fireOnce('act2Pluck', tSec >= 6.55, () =>
       this.playNote('pluck', H(8), {g: 0.42, pan: -0.28, bus: 'wet'}),
     );
-    this.fireOnce('act2SkiffCreak', tSec >= 7.55, () =>
-      this.playHit('creak', {g: 0.34, rate: 0.72, pan: -0.35, bus: 'wet'}),
-    );
     this.fireOnce('act2RiverWave', tSec >= 8.6, () =>
-      this.playHit('wave', {g: 0.38, rate: 1.08, pan: 0.2, bus: 'wet'}),
+      this.playHit('wave', {g: 0.36, rate: 1.08, pan: 0.2, bus: 'wet'}),
     );
     this.fireOnce('act2RainDrop1', tSec >= 8.95, () =>
-      this.playHit('drip', {g: 0.34, pan: -0.4, bus: 'wet'}),
+      this.playHit('drip', {g: 0.32, pan: -0.4, bus: 'wet'}),
     );
     this.fireOnce('act2QuestionGlass', tSec >= 9.55, () =>
-      this.playNote('glass', H(12), {g: 0.30, pan: 0.32, bus: 'wet'}),
+      this.playNote('glass', H(12), {g: 0.28, pan: 0.32, bus: 'wet'}),
     );
     this.fireOnce('act2RainDrop2', tSec >= 10.15, () =>
-      this.playHit('drip', {g: 0.30, pan: 0.38, bus: 'wet'}),
+      this.playHit('drip', {g: 0.28, pan: 0.38, bus: 'wet'}),
     );
 
     this.fireOnce('act3SwordCleave', tSec >= 12.2, () => {
-      this.playHit('slam', {g: 0.86, bus: 'mid'});
+      this.playHit('slam', {g: 0.84, bus: 'mid'});
       this.playHit('boom', {g: 0.72, bus: 'mid'});
-      this.playHit('whoosh', {g: 0.64, rate: 1.15, bus: 'wet'});
-      this.playHit('paper', {g: 0.48, bus: 'dry'});
+      this.playHit('whoosh', {g: 0.58, rate: 1.12, bus: 'wet'});
+      this.playHit('silk', {g: 0.44, bus: 'dry'});
     });
 
     for (const hero of HERO_TIMINGS) {
       this.fireOnce(`hero-${hero.id}`, tSec >= hero.at, () => {
         this.playHit('thud', {g: 0.46, rate: 0.92, pan: hero.pan * 0.65, bus: 'mid'});
         this.playNote('marimba', hero.octFreq, {g: 0.34, pan: hero.pan, bus: 'mid'});
-        this.playHit(hero.foley, {g: 0.42, pan: hero.pan, bus: hero.foley === 'boom' ? 'mid' : 'wet'});
+        this.playHit(hero.foley, {g: 0.40, pan: hero.pan, bus: hero.foley === 'boom' ? 'mid' : 'wet'});
       });
     }
 
     this.fireOnce('act4Hush', tSec >= 18.8, () => {
       this.playHit('sub', {g: 0.26, rate: 0.9, bus: 'mid'});
-      this.playHit('paper', {g: 0.46, rate: 0.78, bus: 'dry'});
+      this.playHit('silk', {g: 0.42, rate: 0.78, bus: 'dry'});
     });
     this.fireOnce('act4Riser', tSec >= 19.95, () =>
-      this.playHit('riser', {g: 0.48, bus: 'wet'}),
+      this.playHit('riser', {g: 0.46, bus: 'wet'}),
     );
 
     this.fireOnce('act5Dawn', tSec >= 21.0, () => {
-      this.playHit('shimmer', {g: 0.78, bus: 'wet'});
-      this.playHit('whoosh', {g: 0.42, bus: 'wet'});
+      this.playHit('shimmer', {g: 0.72, bus: 'wet'});
+      this.playHit('whoosh', {g: 0.38, bus: 'wet'});
     });
     this.fireOnce('act5SealStamp', tSec >= 21.65, () => {
-      this.playHit('boom', {g: 0.78, bus: 'mid'});
-      this.playHit('thud', {g: 0.68, bus: 'mid'});
-      this.playHit('bell', {g: 0.72, rate: 0.5, bus: 'wet'});
+      this.playHit('boom', {g: 0.76, bus: 'mid'});
+      this.playHit('thud', {g: 0.66, bus: 'mid'});
+      this.playHit('bell', {g: 0.68, rate: 0.5, bus: 'wet'});
     });
     this.fireOnce('act5AfterShimmer', tSec >= 21.74, () =>
-      this.playHit('shimmer', {g: 0.48, bus: 'wet'}),
+      this.playHit('shimmer', {g: 0.44, bus: 'wet'}),
     );
   }
 
@@ -2013,7 +1778,7 @@ export class PrologueAudio {
       if (src.playbackRate) src.playbackRate.value = clamp(rate, 0.25, 4);
 
       const gainNode = ctx.createGain();
-      gainNode.gain.value = clamp(g, 0, 1.6);
+      gainNode.gain.value = clamp(g, 0, 1.4);
       let node: AudioNode = gainNode;
       src.connect(gainNode);
 
@@ -2036,9 +1801,7 @@ export class PrologueAudio {
         } catch {}
       };
       src.start(ctx.currentTime);
-    } catch {
-      /* Optional foley cue must never throw. */
-    }
+    } catch {}
   }
 
   handoff(fadeSec = 0.85): void {
@@ -2086,9 +1849,7 @@ export class PrologueAudio {
     this.mid = undefined;
     this.wet = undefined;
     this.hallSend = undefined;
-    this.roomSend = undefined;
     this.hallAttached = false;
-    this.roomAttached = false;
     if (ctx && ctx.state !== 'closed') {
       void ctx.close().catch(() => {});
     }
