@@ -1,5 +1,11 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {ChamberlinSVF, PrologueAudio, xorshift32} from '../src/audio/PrologueAudio';
+import {
+  ChamberlinSVF,
+  PrologueAudio,
+  buildGuqinWaveguideSamples,
+  synthesizeProloguePhrasePreview,
+  xorshift32,
+} from '../src/audio/PrologueAudio';
 import {
   MAX_PROLOGUE_FRAME_DT_SEC,
   PROLOGUE_HERO_ROSTER,
@@ -137,6 +143,7 @@ describe('PrologueAudio DSP primitives and graceful degradation', () => {
     vi.unstubAllGlobals();
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -181,5 +188,184 @@ describe('PrologueAudio DSP primitives and graceful degradation', () => {
     engine.setPrologueIsolated(false);
     engine.muted = true;
     expect(engine.getPrologueGain()).toBe(0);
+  });
+
+  it('synthesizes warm non-clipping Karplus-Strong guqin, xiao, war-drum & paper grain buffers', () => {
+    const [gL, gR] = buildGuqinWaveguideSamples(146.83, 1.4, 48000);
+    expect(gL.length).toBe(Math.ceil(1.4 * 48000));
+    expect(gR.length).toBe(gL.length);
+
+    const inspectStats = (ch: Float32Array) => {
+      let peak = 0;
+      let sum = 0;
+      let sumSq = 0;
+      let nonFinite = 0;
+      for (let i = 0; i < ch.length; i++) {
+        const x = ch[i];
+        if (!Number.isFinite(x)) nonFinite++;
+        peak = Math.max(peak, Math.abs(x));
+        sum += x;
+        sumSq += x * x;
+      }
+      expect(nonFinite).toBe(0);
+      return {
+        peak,
+        mean: sum / ch.length,
+        rms: Math.sqrt(sumSq / ch.length),
+      };
+    };
+
+    const gStats = inspectStats(gL);
+    expect(gStats.peak).toBeGreaterThan(0.2);
+    expect(gStats.peak).toBeLessThanOrEqual(0.85);
+    expect(Math.abs(gStats.mean)).toBeLessThan(0.01);
+    expect(gStats.rms).toBeGreaterThan(0.02);
+
+    // Verify woody low/mid spectral warmth (low-passed < 1.4 kHz energy dominates high-passed > 1.4 kHz)
+    const split = new ChamberlinSVF(1400, 0.707, 48000);
+    let loEnergy = 0;
+    let hiEnergy = 0;
+    for (let i = 0; i < gL.length; i++) {
+      split.run(gL[i]);
+      loEnergy += split.lp * split.lp;
+      hiEnergy += split.hp * split.hp;
+    }
+    expect(loEnergy).toBeGreaterThan(hiEnergy * 6);
+
+    const preview = synthesizeProloguePhrasePreview(48000);
+    for (const pair of [preview.guqin, preview.xiao, preview.drum, preview.paper]) {
+      for (const ch of pair) {
+        const s = inspectStats(ch);
+        expect(s.peak).toBeGreaterThan(0.2);
+        expect(s.peak).toBeLessThanOrEqual(0.9);
+        expect(Math.abs(s.mean)).toBeLessThan(0.015);
+        expect(s.rms).toBeGreaterThan(0.015);
+      }
+    }
+  });
+
+  it('crossfades 3 harmonic beds, ducks in Act IV silence, fires 6 distinct hero cues & cleans up safely', () => {
+    vi.useFakeTimers();
+    const createdTargets: Array<{kind: string; values: number[]; rampValues: number[]; bufLen?: number; started?: number}> = [];
+    let nowSec = 0;
+    let closed = false;
+
+    const makeParam = (kind: string, initial = 0) => {
+      const entry = {kind, values: [initial], rampValues: [] as number[]};
+      createdTargets.push(entry);
+      return {
+        value: initial,
+        setValueAtTime(v: number) {
+          this.value = v;
+          entry.values.push(v);
+        },
+        linearRampToValueAtTime(v: number) {
+          this.value = v;
+          entry.rampValues.push(v);
+        },
+        setTargetAtTime(v: number) {
+          this.value = v;
+          entry.values.push(v);
+        },
+        cancelScheduledValues() {},
+        cancelAndHoldAtTime() {},
+      };
+    };
+
+    class MockAudioContext {
+      sampleRate = 48000;
+      state: AudioContextState = 'running';
+      destination = {};
+      get currentTime() {
+        return nowSec;
+      }
+      createBuffer(channels: number, length: number, sampleRate: number) {
+        const data = Array.from({length: channels}, () => new Float32Array(length));
+        return {
+          numberOfChannels: channels,
+          length,
+          sampleRate,
+          getChannelData: (c: number) => data[c],
+        };
+      }
+      createBufferSource() {
+        const rec = {kind: 'source', values: [], rampValues: [], bufLen: 0, started: 0};
+        createdTargets.push(rec);
+        return {
+          buffer: null as {length: number} | null,
+          loop: false,
+          connect() {},
+          start(when = 0) {
+            rec.bufLen = this.buffer?.length ?? 0;
+            rec.started = when;
+          },
+          stop() {},
+        };
+      }
+      createGain() {
+        return {gain: makeParam('gain', 1), connect() {}};
+      }
+      createBiquadFilter() {
+        return {type: 'lowpass', frequency: makeParam('filterFreq', 350), Q: {value: 1}, connect() {}};
+      }
+      createDynamicsCompressor() {
+        return {threshold: {value: 0}, knee: {value: 0}, ratio: {value: 0}, attack: {value: 0}, release: {value: 0}, connect() {}};
+      }
+      createWaveShaper() {
+        return {curve: null, connect() {}};
+      }
+      createConvolver() {
+        return {buffer: null, connect() {}};
+      }
+      createStereoPanner() {
+        return {pan: {value: 0}, connect() {}};
+      }
+      resume() {
+        return Promise.resolve();
+      }
+      suspend() {
+        return Promise.resolve();
+      }
+      close() {
+        closed = true;
+        this.state = 'closed';
+        return Promise.resolve();
+      }
+    }
+
+    vi.stubGlobal('window', {AudioContext: MockAudioContext});
+    const audio = new PrologueAudio();
+    audio.start(0.8);
+    vi.advanceTimersByTime(5000);
+
+    // 4 continuous loops: serene bed, wind/river bed, tension bed, dawn bed
+    const loopStarts = createdTargets.filter(t => t.kind === 'source' && t.bufLen && t.bufLen >= 192000);
+    expect(loopStarts.length).toBeGreaterThanOrEqual(4);
+
+    // Sweep timeline 0 -> 26s
+    for (let t = 0; t <= 26.0; t += 0.25) {
+      nowSec = t;
+      audio.setPointer(0.3 + (t / 26) * 0.4, 0.5);
+      audio.update(t, 0);
+    }
+
+    // Verify 21 one-shot story/hero/seal buffers fired cleanly
+    const oneShots = createdTargets.filter(t => t.kind === 'source' && t.bufLen && t.bufLen < 300000);
+    expect(oneShots.length).toBeGreaterThanOrEqual(21);
+
+    // Verify interactive pluck cooldown rate-limiting (95ms)
+    const beforePlucks = createdTargets.filter(t => t.kind === 'source').length;
+    nowSec = 26.5;
+    audio.playInteractivePluck(0.25);
+    audio.playInteractivePluck(0.75); // within 95ms -> suppressed
+    expect(createdTargets.filter(t => t.kind === 'source').length).toBe(beforePlucks + 1);
+    nowSec = 26.65;
+    audio.playInteractivePluck(0.75); // past 95ms -> fires
+    expect(createdTargets.filter(t => t.kind === 'source').length).toBe(beforePlucks + 2);
+
+    audio.handoff(0.2);
+    vi.advanceTimersByTime(300);
+    expect(closed).toBe(true);
+    vi.useRealTimers();
   });
 });

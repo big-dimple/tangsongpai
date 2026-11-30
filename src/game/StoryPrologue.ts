@@ -2,8 +2,9 @@ import type Phaser from 'phaser';
 import {AudioEngine} from '../audio/AudioEngine';
 import {PrologueAudio} from '../audio/PrologueAudio';
 import {startAssetPrewarmer} from './AssetPrewarmer';
+import {characterArt} from './CharacterArt';
 import {HERO_CAST} from './HeroIdentity';
-import {StoryPrologueRenderer} from './StoryPrologueRenderer';
+import {StoryPrologueRenderer, type PrologueRipple} from './StoryPrologueRenderer';
 import {ensureThumbnailAtlases} from './ThumbnailAtlasLoader';
 import './StoryPrologue.css';
 
@@ -37,12 +38,12 @@ export interface PrologueActSpec {
 }
 
 export const PROLOGUE_HERO_ROSTER = [
-  {id: 'touye', name: HERO_CAST.touye.name, title: HERO_CAST.touye.title, enterAt: 13.0},
-  {id: 'azao', name: HERO_CAST.azao.name, title: HERO_CAST.azao.title, enterAt: 13.85},
-  {id: 'xiemu', name: HERO_CAST.xiemu.name, title: HERO_CAST.xiemu.title, enterAt: 14.7},
-  {id: 'erxiang', name: HERO_CAST.erxiang.name, title: HERO_CAST.erxiang.title, enterAt: 15.55},
-  {id: 'amo', name: HERO_CAST.amo.name, title: HERO_CAST.amo.title, enterAt: 16.4},
-  {id: 'laohuan', name: HERO_CAST.laohuan.name, title: HERO_CAST.laohuan.title, enterAt: 17.25},
+  {id: 'touye', name: HERO_CAST.touye.name, title: HERO_CAST.touye.title, enterAt: 13.0, accent: '#e88948'},
+  {id: 'azao', name: HERO_CAST.azao.name, title: HERO_CAST.azao.title, enterAt: 13.85, accent: '#66cbb6'},
+  {id: 'xiemu', name: HERO_CAST.xiemu.name, title: HERO_CAST.xiemu.title, enterAt: 14.7, accent: '#e66858'},
+  {id: 'erxiang', name: HERO_CAST.erxiang.name, title: HERO_CAST.erxiang.title, enterAt: 15.55, accent: '#f0c464'},
+  {id: 'amo', name: HERO_CAST.amo.name, title: HERO_CAST.amo.title, enterAt: 16.4, accent: '#6ed2b8'},
+  {id: 'laohuan', name: HERO_CAST.laohuan.name, title: HERO_CAST.laohuan.title, enterAt: 17.25, accent: '#ea6246'},
 ] as const;
 
 export const STORY_PROLOGUE_ACTS: readonly PrologueActSpec[] = [
@@ -434,11 +435,46 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
 
     const stageEl = document.createElement('div');
     stageEl.className = 'story-prologue-stage';
+    stageEl.dataset.act = 'paper';
 
     const sealEl = document.createElement('span');
     sealEl.className = 'story-prologue-seal';
     sealEl.setAttribute('aria-hidden', 'true');
     sealEl.textContent = '开卷';
+
+    const heroesEl = document.createElement('div');
+    heroesEl.className = 'story-prologue-heroes';
+    const heroChips = PROLOGUE_HERO_ROSTER.map(hero => {
+      const chip = document.createElement('div');
+      chip.className = 'story-prologue-hero-chip';
+      chip.style.setProperty('--hero-accent', hero.accent);
+
+      const medallion = document.createElement('div');
+      medallion.className = 'story-prologue-hero-medallion';
+      medallion.setAttribute('aria-hidden', 'true');
+      const fallbackGlyph = document.createElement('span');
+      fallbackGlyph.className = 'story-prologue-hero-glyph';
+      fallbackGlyph.textContent = Array.from(hero.name)[0] ?? '';
+      medallion.append(fallbackGlyph);
+
+      const avatarUrl = characterArt(hero.id, 'avatar')?.url;
+      if (avatarUrl) {
+        const img = document.createElement('img');
+        img.alt = '';
+        img.decoding = 'async';
+        img.src = avatarUrl;
+        img.onerror = () => img.remove();
+        medallion.append(img);
+      }
+
+      const strong = document.createElement('strong');
+      strong.textContent = hero.name;
+      const span = document.createElement('span');
+      span.textContent = hero.title;
+      chip.append(medallion, strong, span);
+      heroesEl.append(chip);
+      return chip;
+    });
 
     const slotAEl = document.createElement('div');
     slotAEl.className = 'story-prologue-slot';
@@ -452,21 +488,7 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
     lineBEl.className = 'story-prologue-line';
     slotBEl.append(lineBEl);
 
-    const heroesEl = document.createElement('div');
-    heroesEl.className = 'story-prologue-heroes';
-    const heroChips = PROLOGUE_HERO_ROSTER.map(hero => {
-      const chip = document.createElement('div');
-      chip.className = 'story-prologue-hero-chip';
-      const strong = document.createElement('strong');
-      strong.textContent = hero.name;
-      const span = document.createElement('span');
-      span.textContent = hero.title;
-      chip.append(strong, span);
-      heroesEl.append(chip);
-      return chip;
-    });
-
-    stageEl.append(sealEl, slotAEl, slotBEl, heroesEl);
+    stageEl.append(sealEl, heroesEl, slotAEl, slotBEl);
 
     const bottomBar = document.createElement('div');
     bottomBar.className = 'story-prologue-bottom';
@@ -493,7 +515,7 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
     let elapsedWall = 0;
     let canonicalT = 0;
 
-    // Co-Breathing gaze/pointer/hold interaction state
+    // Co-Breathing gaze/pointer/hold & multi-ripple interaction state
     let ptrX = 0.5;
     let ptrY = 0.5;
     let targetPtrX = 0.5;
@@ -501,6 +523,7 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
     let clickU = 0.5;
     let clickV = 0.5;
     let clickPulse = 0;
+    const ripples: PrologueRipple[] = [];
     let pointerDown = false;
     let pointerDownAt = 0;
     let holding = false;
@@ -618,8 +641,10 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
       targetPtrX = clickU;
       targetPtrY = clickV;
       clickPulse = 1.0;
+      if (ripples.length >= 3) ripples.shift();
+      ripples.push({u: clickU, v: clickV, age: 0});
       whisperDismissed = true;
-      soundstage.playInteractivePluck(clickU);
+      soundstage.playInteractivePluck(clickU, canonicalT);
     };
     const onPointerUp = () => {
       pointerDown = false;
@@ -641,6 +666,7 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
 
     const applyDom = (frame: ReturnType<typeof evaluateStoryPrologueFrame>) => {
       if (root.dataset.inkMode !== frame.inkMode) root.dataset.inkMode = frame.inkMode;
+      if (stageEl.dataset.act !== frame.act.id) stageEl.dataset.act = frame.act.id;
       stageEl.dataset.layout = frame.act.layout;
       stageEl.classList.toggle('is-silent', frame.act.layout === 'silent');
 
@@ -729,9 +755,14 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
         if (clickPulse > 0.001) {
           clickPulse = Math.max(0, clickPulse - stepDt * 0.95);
         }
+        for (let i = ripples.length - 1; i >= 0; i--) {
+          ripples[i].age += stepDt;
+          if (ripples[i].age >= 1.35) ripples.splice(i, 1);
+        }
 
         const frame = evaluateStoryPrologueFrame(canonicalT);
         applyDom(frame);
+        soundstage.setPointer(ptrX, ptrY);
         soundstage.update(canonicalT, holdWeight);
         renderer.render(
           {
@@ -743,6 +774,7 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
             clickV,
             clickPulse,
             holdWeight,
+            ripples,
           },
           now,
         );
@@ -760,7 +792,7 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
     const initialFrame = evaluateStoryPrologueFrame(0);
     applyDom(initialFrame);
     renderer.render(
-      {t: 0, realTime: 0, ptrX: 0.5, ptrY: 0.5, clickU: 0.5, clickV: 0.5, clickPulse: 0, holdWeight: 0},
+      {t: 0, realTime: 0, ptrX: 0.5, ptrY: 0.5, clickU: 0.5, clickV: 0.5, clickPulse: 0, holdWeight: 0, ripples: []},
       lastNow,
     );
     rafId = requestAnimationFrame(tick);
