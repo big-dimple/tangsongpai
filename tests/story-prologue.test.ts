@@ -2,8 +2,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   ChamberlinSVF,
   PrologueAudio,
-  buildGuqinWaveguideSamples,
-  synthesizeProloguePhrasePreview,
+  buildPluckSample,
+  synthesizePadLoopSync,
   xorshift32,
 } from '../src/audio/PrologueAudio';
 import {
@@ -190,11 +190,7 @@ describe('PrologueAudio DSP primitives and graceful degradation', () => {
     expect(engine.getPrologueGain()).toBe(0);
   });
 
-  it('synthesizes warm non-clipping Karplus-Strong guqin, xiao, war-drum & paper grain buffers', () => {
-    const [gL, gR] = buildGuqinWaveguideSamples(146.83, 1.4, 48000);
-    expect(gL.length).toBe(Math.ceil(1.4 * 48000));
-    expect(gR.length).toBe(gL.length);
-
+  it('synthesizes Radix-2 IFFT stereo PADsynth loops and warm Karplus-Strong pluck samples', () => {
     const inspectStats = (ch: Float32Array) => {
       let peak = 0;
       let sum = 0;
@@ -215,62 +211,70 @@ describe('PrologueAudio DSP primitives and graceful degradation', () => {
       };
     };
 
-    const gStats = inspectStats(gL);
-    expect(gStats.peak).toBeGreaterThan(0.2);
-    expect(gStats.peak).toBeLessThanOrEqual(0.85);
-    expect(Math.abs(gStats.mean)).toBeLessThan(0.01);
-    expect(gStats.rms).toBeGreaterThan(0.02);
+    for (const padName of ['strings', 'choir'] as const) {
+      const {ch: [L, R], sr} = synthesizePadLoopSync(padName, {N: 1 << 15, sr: 24000});
+      expect(sr).toBe(24000);
+      expect(L.length).toBe(1 << 15);
+      expect(R.length).toBe(1 << 15);
+      const lStats = inspectStats(L);
+      const rStats = inspectStats(R);
+      expect(lStats.rms).toBeGreaterThan(0.05);
+      expect(rStats.rms).toBeGreaterThan(0.05);
+      expect(lStats.peak).toBeLessThanOrEqual(0.8);
+      expect(Math.abs(lStats.mean)).toBeLessThan(0.005);
+      // Stereo conjugate-packed IFFT must yield genuinely decorrelated L/R channels
+      let diffSum = 0;
+      for (let i = 0; i < L.length; i++) diffSum += Math.abs(L[i] - R[i]);
+      expect(diffSum).toBeGreaterThan(50);
+    }
 
-    // Verify woody low/mid spectral warmth (low-passed < 1.4 kHz energy dominates high-passed > 1.4 kHz)
+    const [pL, pR] = buildPluckSample(146.83);
+    expect(pL.length).toBe(Math.ceil(2.8 * 48000));
+    expect(pR.length).toBe(pL.length);
+    const pStats = inspectStats(pL);
+    expect(pStats.peak).toBeGreaterThan(0.15);
+    expect(pStats.peak).toBeLessThanOrEqual(0.85);
+    expect(Math.abs(pStats.mean)).toBeLessThan(0.01);
+
     const split = new ChamberlinSVF(1400, 0.707, 48000);
     let loEnergy = 0;
     let hiEnergy = 0;
-    for (let i = 0; i < gL.length; i++) {
-      split.run(gL[i]);
+    for (let i = 0; i < pL.length; i++) {
+      split.run(pL[i]);
       loEnergy += split.lp * split.lp;
       hiEnergy += split.hp * split.hp;
     }
-    expect(loEnergy).toBeGreaterThan(hiEnergy * 6);
-
-    const preview = synthesizeProloguePhrasePreview(48000);
-    for (const pair of [preview.guqin, preview.xiao, preview.drum, preview.paper]) {
-      for (const ch of pair) {
-        const s = inspectStats(ch);
-        expect(s.peak).toBeGreaterThan(0.2);
-        expect(s.peak).toBeLessThanOrEqual(0.9);
-        expect(Math.abs(s.mean)).toBeLessThan(0.015);
-        expect(s.rms).toBeGreaterThan(0.015);
-      }
-    }
+    expect(loEnergy).toBeGreaterThan(hiEnergy * 2);
   });
 
-  it('crossfades 3 harmonic beds, ducks in Act IV silence, fires 6 distinct hero cues & cleans up safely', () => {
+  it('orchestrates multi-voice PADsynth beds, dual IR convolvers, Act IV collapse, Act V dawn & safe cleanup', () => {
     vi.useFakeTimers();
-    const createdTargets: Array<{kind: string; values: number[]; rampValues: number[]; bufLen?: number; started?: number}> = [];
+    const sources: Array<{loop: boolean; bufLen: number; started: number; stopped: boolean}> = [];
+    const gainTargets: number[] = [];
+    const filterTargets: number[] = [];
+    const convolverBuffers: Array<{length: number; sampleRate: number}> = [];
+    let compressorCreated = 0;
+    let waveShaperCreated = 0;
     let nowSec = 0;
     let closed = false;
 
-    const makeParam = (kind: string, initial = 0) => {
-      const entry = {kind, values: [initial], rampValues: [] as number[]};
-      createdTargets.push(entry);
-      return {
-        value: initial,
-        setValueAtTime(v: number) {
-          this.value = v;
-          entry.values.push(v);
-        },
-        linearRampToValueAtTime(v: number) {
-          this.value = v;
-          entry.rampValues.push(v);
-        },
-        setTargetAtTime(v: number) {
-          this.value = v;
-          entry.values.push(v);
-        },
-        cancelScheduledValues() {},
-        cancelAndHoldAtTime() {},
-      };
-    };
+    const makeParam = (sink: number[], initial = 0) => ({
+      value: initial,
+      setValueAtTime(v: number) {
+        this.value = v;
+        sink.push(v);
+      },
+      linearRampToValueAtTime(v: number) {
+        this.value = v;
+        sink.push(v);
+      },
+      setTargetAtTime(v: number) {
+        this.value = v;
+        sink.push(v);
+      },
+      cancelScheduledValues() {},
+      cancelAndHoldAtTime() {},
+    });
 
     class MockAudioContext {
       sampleRate = 48000;
@@ -289,36 +293,71 @@ describe('PrologueAudio DSP primitives and graceful degradation', () => {
         };
       }
       createBufferSource() {
-        const rec = {kind: 'source', values: [], rampValues: [], bufLen: 0, started: 0};
-        createdTargets.push(rec);
-        return {
+        const rec = {loop: false, bufLen: 0, started: -1, stopped: false};
+        const node = {
           buffer: null as {length: number} | null,
+          playbackRate: makeParam([], 1),
           loop: false,
+          onended: null as (() => void) | null,
           connect() {},
+          disconnect() {},
           start(when = 0) {
+            rec.loop = this.loop;
             rec.bufLen = this.buffer?.length ?? 0;
             rec.started = when;
+            sources.push(rec);
           },
-          stop() {},
+          stop() {
+            rec.stopped = true;
+          },
         };
+        return node;
       }
       createGain() {
-        return {gain: makeParam('gain', 1), connect() {}};
+        return {gain: makeParam(gainTargets, 1), connect() {}, disconnect() {}};
       }
       createBiquadFilter() {
-        return {type: 'lowpass', frequency: makeParam('filterFreq', 350), Q: {value: 1}, connect() {}};
+        return {
+          type: 'lowpass',
+          frequency: makeParam(filterTargets, 350),
+          Q: {value: 1},
+          connect() {},
+          disconnect() {},
+        };
       }
       createDynamicsCompressor() {
-        return {threshold: {value: 0}, knee: {value: 0}, ratio: {value: 0}, attack: {value: 0}, release: {value: 0}, connect() {}};
+        compressorCreated++;
+        return {
+          threshold: {value: 0},
+          knee: {value: 0},
+          ratio: {value: 0},
+          attack: {value: 0},
+          release: {value: 0},
+          connect() {},
+          disconnect() {},
+        };
       }
       createWaveShaper() {
-        return {curve: null, connect() {}};
+        waveShaperCreated++;
+        return {curve: null as Float32Array | null, connect() {}, disconnect() {}};
       }
       createConvolver() {
-        return {buffer: null, connect() {}};
+        const node = {
+          _buf: null as {length: number; sampleRate: number} | null,
+          get buffer() {
+            return this._buf;
+          },
+          set buffer(b: {length: number; sampleRate: number} | null) {
+            this._buf = b;
+            if (b) convolverBuffers.push(b);
+          },
+          connect() {},
+          disconnect() {},
+        };
+        return node;
       }
       createStereoPanner() {
-        return {pan: {value: 0}, connect() {}};
+        return {pan: {value: 0}, connect() {}, disconnect() {}};
       }
       resume() {
         return Promise.resolve();
@@ -336,36 +375,41 @@ describe('PrologueAudio DSP primitives and graceful degradation', () => {
     vi.stubGlobal('window', {AudioContext: MockAudioContext});
     const audio = new PrologueAudio();
     audio.start(0.8);
-    vi.advanceTimersByTime(5000);
+    expect(compressorCreated).toBe(1);
+    expect(waveShaperCreated).toBe(1);
 
-    // 4 continuous loops: serene bed, wind/river bed, tension bed, dawn bed
-    const loopStarts = createdTargets.filter(t => t.kind === 'source' && t.bufLen && t.bufLen >= 192000);
-    expect(loopStarts.length).toBeGreaterThanOrEqual(4);
+    // Let time-sliced generator bank finish all PADsynth loops & IRs
+    vi.advanceTimersByTime(6000);
 
-    // Sweep timeline 0 -> 26s
+    // Sweep full 26s 5-Act timeline
     for (let t = 0; t <= 26.0; t += 0.25) {
       nowSec = t;
-      audio.setPointer(0.3 + (t / 26) * 0.4, 0.5);
-      audio.update(t, 0);
+      audio.setPointer(0.25 + (t / 26) * 0.5, 0.5);
+      audio.update(t, t > 6 && t < 8 ? 0.5 : 0);
     }
 
-    // Verify 21 one-shot story/hero/seal buffers fired cleanly
-    const oneShots = createdTargets.filter(t => t.kind === 'source' && t.bufLen && t.bufLen < 300000);
-    expect(oneShots.length).toBeGreaterThanOrEqual(21);
+    // Both room & hall IR convolvers attached, plus looping PadVoices & >= 24 one-shot hits/notes
+    expect(convolverBuffers.length).toBeGreaterThanOrEqual(2);
+    expect(sources.filter(s => s.loop).length).toBeGreaterThanOrEqual(10);
+    expect(sources.filter(s => !s.loop).length).toBeGreaterThanOrEqual(24);
+    // Act IV collapsed cutoffs toward 120 Hz & gains to 0
+    expect(filterTargets.some(f => f <= 130)).toBe(true);
+    expect(gainTargets.filter(g => g === 0).length).toBeGreaterThanOrEqual(10);
 
-    // Verify interactive pluck cooldown rate-limiting (95ms)
-    const beforePlucks = createdTargets.filter(t => t.kind === 'source').length;
+    // Interactive pluck + drip obeys 120ms rate-limit
+    const beforeInteractive = sources.length;
     nowSec = 26.5;
-    audio.playInteractivePluck(0.25);
-    audio.playInteractivePluck(0.75); // within 95ms -> suppressed
-    expect(createdTargets.filter(t => t.kind === 'source').length).toBe(beforePlucks + 1);
-    nowSec = 26.65;
-    audio.playInteractivePluck(0.75); // past 95ms -> fires
-    expect(createdTargets.filter(t => t.kind === 'source').length).toBe(beforePlucks + 2);
+    audio.playInteractivePluck(0.3);
+    audio.playInteractivePluck(0.7); // within 120ms -> suppressed
+    expect(sources.length).toBe(beforeInteractive + 2); // 1 pluck + 1 drip
+    nowSec = 26.68;
+    audio.playInteractivePluck(0.7); // past 120ms -> fires
+    expect(sources.length).toBe(beforeInteractive + 4);
 
     audio.handoff(0.2);
     vi.advanceTimersByTime(300);
     expect(closed).toBe(true);
+    expect(sources.filter(s => s.loop && !s.stopped).length).toBe(0);
     vi.useRealTimers();
   });
 });

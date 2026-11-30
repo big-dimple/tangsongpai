@@ -3,6 +3,7 @@ import {warmOpeningImages} from './StageImageWarmup';
 import {paperSceneStart} from './PaperFlow';
 import {beginPaperTransition} from './PaperTransition';
 import Phaser from 'phaser';
+import {warmupPrologueAudio} from '../audio/PrologueAudio';
 import {AudioEngine} from '../audio/AudioEngine';
 import {gameSession} from './session';
 import {prepareSavedTutorial,routeSavedRun} from './RunMenu';
@@ -37,6 +38,7 @@ export class TitleScene extends Phaser.Scene {
     this.leaving=false;this.entering=false;this.launchingTutorial=false;this.firstPlayer='unknown';this.checkingFirstPlayer=false;this.checkedFirstPlayer=false;this.entryMessage='';this.entryGeneration++;this.audio.setScene('menu');this.cameras.main.setBackgroundColor('#F3EADB');
     this.home?.destroy();this.home=new HomePage({start:cardId=>void this.enterNew(cardId),tutorial:()=>void this.enterTutorial(),resume:()=>void this.continueRun(),skipTutorial:()=>void this.skipTutorial(),prologue:()=>void this.watchPrologue()});
     const removeTitleNewGame=installTitleNewGameHandler(()=>void this.enterNew());this.render();warmOpeningImages(this);
+    if(!this.reducedMotion()&&this.audio.getPrologueGain()>0){warmupPrologueAudio(typeof navigator!=='undefined'&&/Mobile|Android|iPhone|iPad/i.test(navigator.userAgent));}
     this.entranceDispose?.();
     this.entranceDispose=mountTangSongEnsembleBurst(this.home.root.querySelector<HTMLElement>('.home-cast'),{reducedMotion:this.reducedMotion()});
     const dismissEntrance=()=>{this.entranceDispose?.();this.entranceDispose=undefined;};
