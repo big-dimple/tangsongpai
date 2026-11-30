@@ -119,6 +119,29 @@ export class AudioEngine {
   private room?:StageRoom;
   private roomQuiet=false;
   private openingMotifPlayed=false;
+  private prologueIsolated=false;
+
+  /** Temporarily isolate game BGM during the opening story prologue without changing saved preferences. */
+  setPrologueIsolated(isolated:boolean):void {
+    if(this.prologueIsolated===isolated)return;
+    this.prologueIsolated=isolated;
+    if(isolated){
+      this.stopScoreFire();
+      this.stopMusic();
+      this.stopVoices();
+      this.duckUntil=0;
+      this.applyVolume('music');
+    }else if(!this.suspended&&!this.hidden()&&(this.unlocked||this.openingRequested)&&!this.musicGestureRequired){
+      void this.enableAudio();
+    }
+  }
+
+  /** Effective gain [0..1] for the prologue soundstage, honoring saved mute and volume sliders. */
+  getPrologueGain():number {
+    if(this.masterMuted||this.volumes.master<=0)return 0;
+    const music=this.musicIsMuted?0:this.volumes.music;
+    return bounded(this.volumes.master*Math.max(music,this.volumes.sfx),1);
+  }
 
   /** Retry a failed/interrupted unlock on a later gesture without resuming every ordinary click. */
   get needsGestureUnlock(): boolean {
@@ -333,7 +356,7 @@ export class AudioEngine {
   private canPlay(bus: VoiceBus): boolean {
     return !!this.context && !!this.gains && (this.unlocked||bus==='music'&&this.openingRequested) && !this.masterMuted && !this.suspended
       && !this.hidden() && this.volumes.master > 0 && this.volumes[bus] > 0
-      && !(bus === 'music' && this.musicIsMuted) && this.context.state !== 'closed';
+      && !(bus === 'music' && (this.musicIsMuted || this.prologueIsolated)) && this.context.state !== 'closed';
   }
   private retain(voice: Voice): void {
     // Fast-forwarded/long traces cannot create an unbounded wall of simultaneous sound.

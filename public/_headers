@@ -1,0 +1,79 @@
+/index.html
+  Cache-Control: no-cache, must-revalidate
+
+/build-info.json
+  Cache-Control: no-store
+
+/sw.js
+  Cache-Control: no-cache, must-revalidate
+
+/assets/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/assets/atlases/manifest.json
+  ! Cache-Control
+  Cache-Control: no-cache, must-revalidate
+
+/assets/*.js
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/*.css
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/atlases/*.webp
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/handdrawn-tools/*.webp
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/handdrawn-climax/*.webp
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/tangsong-eyes/*.webp
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/boss/*.png
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/handdrawn-p08/cards/*.webp
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/handdrawn-p08/cards/*.frames.webp
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/assets/tangsong-portraits/*.webp
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/tangsong-pc-heroes/*.webp
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/audio/bgm/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/audio/bgm/manifest.json
+  ! Cache-Control
+  Cache-Control: no-cache, must-revalidate
+
+/assets/audio/foley-v1/*.ogg
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/audio/gamefeel-rfc/*.ogg
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/audio/score-impact/*.ogg
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable

@@ -1,7 +1,17 @@
 import {assertCharacterArtDimensions} from './CharacterArt';
 import {artTransfer} from './ArtTextureLoading';
 /** Bounded, same-origin detail upgrade queue. Thumbnails remain visible on every failure. */
-const MAX_ACTIVE=2,MAX_CACHED=4,MAX_BYTES=2*1024*1024,DEADLINE_MS=6000;
+const MAX_ACTIVE=2,MAX_CACHED=4,MAX_BYTES=2*1024*1024,DEADLINE_MS=12000,DECODE_DEADLINE_MS=6000;
+const TRANSIENT_RETRY_DELAYS_MS=[500,1500,3500] as const;
+const PROGRESSIVE_RETRY_DELAYS_MS=[1000,2500,6000] as const;
+function sleepAbortable(ms:number,signal:AbortSignal):Promise<void> {
+  if(signal.aborted)return Promise.reject(new Error('detail-image-aborted'));
+  return new Promise((resolve,reject)=>{
+    const abort=()=>{clearTimeout(timer);reject(new Error('detail-image-aborted'));};
+    const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve();},ms);
+    signal.addEventListener('abort',abort,{once:true});
+  });
+}
 type Work={url:string;promise:Promise<string>;resolve:(value:string)=>void;reject:(reason:Error)=>void;controller:AbortController;consumers:number;retained:boolean};
 const cache=new Map<string,string>(),pending=new Map<string,Work>(),queue:Work[]=[],decodedCache=new Map<string,HTMLImageElement>();
 type DecodedObserver=(src:string,image:HTMLImageElement)=>void;
@@ -37,35 +47,54 @@ function pump():void {
   while(active<MAX_ACTIVE&&queue.length){
     const work=queue.shift()!,controller=work.controller;active++;
     void (async()=>{
-      let result:string|undefined;
+      let result:string|undefined,retryable=true;
       try {
         const blob=await artTransfer(async signal=>{
-          const timer=setTimeout(()=>controller.abort(),DEADLINE_MS),stopDeadline=()=>clearTimeout(timer);
-          signal.addEventListener('abort',stopDeadline,{once:true});
-          try {
-            const response=await fetch(work.url,{signal,credentials:'same-origin',priority:'low'});
-            if(!response.ok)throw new Error('detail-image-http');
-            if(Number(response.headers?.get('content-length'))>MAX_BYTES)throw new Error('detail-image-budget');
-            // Read incrementally in browsers; the fallback also supports simple Response adapters.
-            let blob:Blob;
-            if(response.body){
-              const reader=response.body.getReader(),chunks:Uint8Array[]=[];let bytes=0;
-              try{while(true){const next=await reader.read();if(next.done)break;bytes+=next.value.byteLength;if(bytes>MAX_BYTES){await reader.cancel();throw Error('detail-image-budget');}chunks.push(next.value);}}finally{reader.releaseLock();}
-              blob=new Blob(chunks as BlobPart[],{type:response.headers.get('content-type')??'image/webp'});
-            }else blob=await response.blob();
-            if(blob.size>MAX_BYTES)throw new Error('detail-image-budget');
+          let lastError:unknown;
+          for(let attempt=0;attempt<=TRANSIENT_RETRY_DELAYS_MS.length;attempt++){
             if(signal.aborted)throw new Error('detail-image-aborted');
-            const bitmap=await createImageBitmap(blob);const pixels=bitmap.width*bitmap.height;
-            try{assertCharacterArtDimensions(work.url,bitmap.width,bitmap.height);}finally{bitmap.close();}
-            if(signal.aborted)throw new Error('detail-image-aborted');
-            if(pixels>1_600_000)throw new Error('detail-image-pixels');return blob;
-          }finally{clearTimeout(timer);signal.removeEventListener('abort',stopDeadline);}
+            let timedOut=false;
+            const timer=setTimeout(()=>{timedOut=true;controller.abort();},DEADLINE_MS),stopDeadline=()=>clearTimeout(timer);
+            signal.addEventListener('abort',stopDeadline,{once:true});
+            try {
+              const response=await fetch(work.url,{signal,credentials:'same-origin',priority:'low'});
+              if(!response.ok)throw Object.assign(new Error('detail-image-http-'+response.status),{retryable:response.status===408||response.status===429||response.status>=500});
+              if(Number(response.headers?.get('content-length'))>MAX_BYTES)throw Object.assign(new Error('detail-image-budget'),{retryable:false});
+              // Read incrementally in browsers; the fallback also supports simple Response adapters.
+              let blob:Blob;
+              if(response.body){
+                const reader=response.body.getReader(),chunks:Uint8Array[]=[];let bytes=0;
+                try{while(true){const next=await reader.read();if(next.done)break;bytes+=next.value.byteLength;if(bytes>MAX_BYTES){await reader.cancel();throw Object.assign(Error('detail-image-budget'),{retryable:false});}chunks.push(next.value);}}finally{reader.releaseLock();}
+                blob=new Blob(chunks as BlobPart[],{type:response.headers.get('content-type')??'image/webp'});
+              }else blob=await response.blob();
+              if(blob.size>MAX_BYTES)throw Object.assign(new Error('detail-image-budget'),{retryable:false});
+              if(signal.aborted)throw new Error('detail-image-aborted');
+              const bitmap=await createImageBitmap(blob);const pixels=bitmap.width*bitmap.height;
+              try{assertCharacterArtDimensions(work.url,bitmap.width,bitmap.height);}finally{bitmap.close();}
+              if(signal.aborted)throw new Error('detail-image-aborted');
+              if(pixels>1_600_000)throw Object.assign(new Error('detail-image-pixels'),{retryable:false});return blob;
+            }catch(error){
+              if(timedOut){retryable=true;throw Object.assign(new Error('detail-image-timeout'),{retryable:true});}
+              if(signal.aborted)throw error;
+              const canRetry=(error as {retryable?:boolean})?.retryable!==false;
+              retryable=canRetry;
+              lastError=error;
+              if(!canRetry||attempt>=TRANSIENT_RETRY_DELAYS_MS.length)throw error;
+              clearTimeout(timer);signal.removeEventListener('abort',stopDeadline);
+              await sleepAbortable(TRANSIENT_RETRY_DELAYS_MS[attempt],signal);
+              continue;
+            }finally{clearTimeout(timer);signal.removeEventListener('abort',stopDeadline);}
+          }
+          throw lastError??new Error('detail-image-unavailable');
         },1,controller.signal);
         if(!controller.signal.aborted){result=URL.createObjectURL(blob);cache.set(work.url,result);
           while(cache.size>MAX_CACHED){const oldest=cache.keys().next().value!,src=cache.get(oldest)!;decodedCache.delete(src);URL.revokeObjectURL(src);cache.delete(oldest);}}
-      }catch { /* An explicit retry can recover without replacing an available face. */ }
+      }catch(error) {
+        if((error as {retryable?:boolean})?.retryable===false)retryable=false;
+        /* An explicit retry can recover without replacing an available face. */
+      }
       finally {if(pending.get(work.url)===work)pending.delete(work.url);active--;pump();}
-      if(result)work.resolve(result);else work.reject(new Error('detail-image-unavailable'));
+      if(result)work.resolve(result);else work.reject(Object.assign(new Error('detail-image-unavailable'),{retryable}));
     })();
   }
 }
@@ -80,9 +109,9 @@ export function decodeArtImage(src:string,signal?:AbortSignal):Promise<HTMLImage
       if(error){decoded.removeAttribute('src');reject(error);}else{decodedCache.set(src,decoded);while(decodedCache.size>MAX_CACHED)decodedCache.delete(decodedCache.keys().next().value!);for(const [url,value]of cache)if(value===src)for(const ready of decodedObservers.get(url)??[])deliverDecoded(ready,src,decoded);resolve(decoded);}
     };
     const abort=()=>finish(new Error('detail-image-aborted'));
-    const timer=setTimeout(()=>finish(new Error('detail-image-timeout')),DEADLINE_MS);
+    const timer=setTimeout(()=>finish(new Error('detail-image-timeout')),DECODE_DEADLINE_MS);
     signal?.addEventListener('abort',abort,{once:true});decoded.onerror=()=>finish(new Error('detail-image-decode'));
-    try {decoded.src=src;void decoded.decode().then(()=>{try{assertCharacterArtDimensions(src,decoded.naturalWidth,decoded.naturalHeight);finish();}catch{finish(new Error('character-art-dimensions'));}},()=>finish(new Error('detail-image-decode')));}
+    try {decoded.src=src;void decoded.decode().then(()=>{try{assertCharacterArtDimensions(src,decoded.naturalWidth,decoded.naturalHeight);finish();}catch{finish(Object.assign(new Error('character-art-dimensions'),{retryable:false}));}},()=>finish(new Error('detail-image-decode')));}
     catch {finish(new Error('detail-image-decode'));}
   });
 }
@@ -113,9 +142,12 @@ export function prefetchDetailArt(urls:readonly string[],signal?:AbortSignal):vo
   signal?.addEventListener('abort',abort,{once:true});
 }
 export function progressiveArt(frame:HTMLElement,image:HTMLImageElement,url:string,onReady:()=>void):()=>void {
-  let closed=false,attempt=0,decode:AbortController|undefined;const status=document.createElement('div'),retry=document.createElement('button');status.className='detail-art-status';status.setAttribute('role','status');retry.type='button';retry.textContent='重试高清';retry.hidden=true;frame.append(status,retry);
-  const load=()=>{
-    if(closed)return;const id=++attempt;decode?.abort();decode=new AbortController();const signal=decode.signal;
+  let closed=false,failed=false,attempt=0,retryIndex=0,decode:AbortController|undefined,retryTimer:ReturnType<typeof setTimeout>|undefined;
+  const status=document.createElement('div'),retry=document.createElement('button');status.className='detail-art-status';status.setAttribute('role','status');retry.type='button';retry.textContent='重试高清';retry.hidden=true;frame.append(status,retry);
+  const clearRetryTimer=()=>{clearTimeout(retryTimer);retryTimer=undefined;};
+  const load=(fromBackoff=false)=>{
+    if(closed)return;clearRetryTimer();if(!fromBackoff)retryIndex=0;
+    failed=false;const id=++attempt;decode?.abort();decode=new AbortController();const signal=decode.signal;
     status.hidden=false;status.textContent='高清细节加载中…';retry.hidden=true;
     void detailArt(url,true,signal).then(async src=>{
       if(closed||id!==attempt)return;
@@ -123,11 +155,28 @@ export function progressiveArt(frame:HTMLElement,image:HTMLImageElement,url:stri
       catch(error){
         if(!signal.aborted&&cache.get(url)===src){cache.delete(url);URL.revokeObjectURL(src);}throw error;
       }
-      if(closed||id!==attempt)return;image.src=src;onReady();status.textContent='';status.hidden=true;
-    }).catch(()=>{
-      if(closed||id!==attempt)return;status.hidden=false;
+      if(closed||id!==attempt)return;retryIndex=0;image.src=src;onReady();status.textContent='';status.hidden=true;
+    }).catch(error=>{
+      if(closed||id!==attempt)return;failed=true;status.hidden=false;
       status.textContent='高清暂未加载，可重试';retry.hidden=false;
+      const msg=String((error as Error)?.message??'');
+      const retryable=(error as {retryable?:boolean})?.retryable!==false&&msg!=='detail-image-decode'&&msg!=='character-art-dimensions';
+      if(retryable&&retryIndex<PROGRESSIVE_RETRY_DELAYS_MS.length){
+        const delay=PROGRESSIVE_RETRY_DELAYS_MS[retryIndex++];
+        retryTimer=setTimeout(()=>{
+          retryTimer=undefined;
+          if(closed||!failed||id!==attempt)return;
+          if(typeof navigator!=='undefined'&&navigator.onLine===false)return;
+          load(true);
+        },delay);
+      }
     });
   };
-  retry.className='detail-art-retry';retry.onclick=load;load();return ()=>{closed=true;++attempt;decode?.abort();retry.onclick=null;};
+  const onOnline=()=>{if(!closed&&failed)load(false);};
+  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('online',onOnline);
+  retry.className='detail-art-retry';retry.onclick=()=>load(false);load(false);
+  return ()=>{
+    closed=true;++attempt;clearRetryTimer();decode?.abort();retry.onclick=null;
+    if(typeof window!=='undefined'&&typeof window.removeEventListener==='function')window.removeEventListener('online',onOnline);
+  };
 }

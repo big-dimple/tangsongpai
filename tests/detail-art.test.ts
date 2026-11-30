@@ -15,7 +15,7 @@ it('rejects oversized images instead of retaining unbounded decoded memory',asyn
 it('aborts a stalled fetch and lets the user retry the same URL',async()=>{
  vi.useFakeTimers();bitmap();let calls=0;
  vi.stubGlobal('fetch',(_url:string,options:RequestInit)=>{calls++;return calls===1?new Promise<Response>((_resolve,reject)=>options.signal!.addEventListener('abort',()=>reject(new Error('aborted')))):Promise.resolve(new Response(new Blob(['ok'])));});
- const {detailArt}=await import('../src/game/DetailArt');const pending=expect(detailArt('/retry')).rejects.toThrow('detail-image-unavailable');await vi.advanceTimersByTimeAsync(6001);await pending;await expect(detailArt('/retry')).resolves.toMatch(/^blob:/);expect(calls).toBe(2);
+ const {detailArt}=await import('../src/game/DetailArt');const pending=expect(detailArt('/retry')).rejects.toThrow('detail-image-unavailable');await vi.advanceTimersByTimeAsync(12001);await pending;await expect(detailArt('/retry')).resolves.toMatch(/^blob:/);expect(calls).toBe(2);
 });
 
 it.each(['fetch','body','bitmap'] as const)('bounds a stalled %s even when it ignores abort, and discards late completion',async stage=>{
@@ -30,7 +30,7 @@ it.each(['fetch','body','bitmap'] as const)('bounds a stalled %s even when it ig
  const create=vi.spyOn(URL,'createObjectURL'),revoke=vi.spyOn(URL,'revokeObjectURL');
  const {detailArt}=await import('../src/game/DetailArt');
  const failed=expect(detailArt('/stalled')).rejects.toThrow('detail-image-unavailable');
- await vi.advanceTimersByTimeAsync(6001);await failed;
+ await vi.advanceTimersByTimeAsync(12001);await failed;
  const recovered=await detailArt('/stalled');expect(calls).toBe(2);expect(create).toHaveBeenCalledTimes(1);
  finish();await vi.advanceTimersByTimeAsync(0);
  expect(await detailArt('/stalled')).toBe(recovered);expect(create).toHaveBeenCalledTimes(1);expect(revoke).not.toHaveBeenCalled();
@@ -122,14 +122,14 @@ it('releases the last closed dialog transfer so a newer detail does not wait for
  const {progressiveArt,detailArt}=await import('../src/game/DetailArt');const a=artUI(),b=artUI();
  const stopA=progressiveArt(a.frame,a.image,'/old-a',vi.fn()),stopB=progressiveArt(b.frame,b.image,'/old-b',vi.fn());
  const next=detailArt('/current').catch(()=>{});expect(fetch).toHaveBeenCalledTimes(2);
- stopA();await flush();expect(signals[0].aborted).toBe(true);expect(fetch.mock.calls.map(c=>c[0])).toEqual(['/old-a','/old-b','/current']);stopB();await vi.advanceTimersByTimeAsync(6001);await next;
+ stopA();await flush();expect(signals[0].aborted).toBe(true);expect(fetch.mock.calls.map(c=>c[0])).toEqual(['/old-a','/old-b','/current']);stopB();await vi.advanceTimersByTimeAsync(12001);await next;
 });
 
 it('removes a canceled queued consumer without fetching it',async()=>{
  vi.useFakeTimers();bitmap();const fetch=vi.fn(()=>new Promise<Response>(()=>{}));vi.stubGlobal('fetch',fetch);
  const {detailArt}=await import('../src/game/DetailArt');const a=detailArt('/a').catch(()=>{}),b=detailArt('/b').catch(()=>{}),controller=new AbortController();
  const canceled=expect(detailArt('/queued',true,controller.signal)).rejects.toThrow('detail-image-aborted');controller.abort();await canceled;
- await vi.advanceTimersByTimeAsync(6001);await Promise.all([a,b]);expect(fetch).toHaveBeenCalledTimes(2);
+ await vi.advanceTimersByTimeAsync(12001);await Promise.all([a,b]);expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it('aborts shared work only after its final scoped consumer leaves',async()=>{

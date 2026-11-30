@@ -418,6 +418,15 @@ export class GameScene extends Phaser.Scene {
     // canvas below the PC threshold before this class is established.
     const syncPcTable=()=>{const style=getComputedStyle(document.documentElement),n=(key:string)=>parseFloat(style.getPropertyValue(key))||0,width=window.innerWidth-n('--safe-left')-n('--safe-right'),height=window.innerHeight-n('--safe-top')-n('--safe-bottom');document.body.toggleAttribute('data-pc-table-active',width>=1180&&height>=640&&width>height&&!window.matchMedia('(pointer: coarse)').matches);};
     syncPcTable();window.addEventListener('resize',syncPcTable);
+    let lateArtTimer:ReturnType<typeof setTimeout>|undefined;
+    const onLateTexture=(key:string)=>{
+      if(!this.scene.isActive()||!this.controlsLive||this.presentation||this.playing)return;
+      const relevant=key.startsWith('p08-court-')||this.run?.jokers.some(j=>jokerArtKey(j.definitionId)===key);
+      if(!relevant)return;
+      if(lateArtTimer===undefined)lateArtTimer=setTimeout(()=>{lateArtTimer=undefined;if(this.scene.isActive()&&this.controlsLive&&!this.presentation&&!this.playing){this.dialog.refreshArtLoad();this.render();}},32);
+    };
+    this.textures.on('addtexture',onLateTexture);
+    this.events.once('shutdown',()=>{clearTimeout(lateArtTimer);lateArtTimer=undefined;this.textures.off('addtexture',onLateTexture);});
     const retirePcTable=()=>{this.events.off('shutdown',retirePcTable);this.events.off('destroy',retirePcTable);window.removeEventListener('resize',syncPcTable);document.body.removeAttribute('data-pc-table-active');this.pcKeyboardActions?.destroy();this.pcKeyboardActions=undefined;};
     this.events.once('shutdown',retirePcTable);this.events.once('destroy',retirePcTable);
     this.highMultiplierAuraDispose?.();this.highMultiplierAuraDispose=undefined;

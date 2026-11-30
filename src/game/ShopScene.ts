@@ -252,6 +252,21 @@ export class ShopScene extends Phaser.Scene {
     this.workshopSelected=false;this.refreshDialog=undefined;
     this.mobileOffersKind=undefined;this.mobileOffersScrollTop={jokers:0,tools:0,items:0};
     this.events.once('shutdown',()=>{this.clearInlineWorkshop();this.clearMobileOffers();this.clearOwnedLessonHost();});
+    let lateJokerRefresh:ReturnType<typeof setTimeout>|undefined;
+    const onLateTexture=(key:string)=>{
+      if(!this.scene.isActive())return;
+      if(this.artTargets.has(key)){this.paintGoodsArt(key);this.dialog.refreshArtLoad();return;}
+      if(key.startsWith('shop-goods-detail/')){
+        const baseKey=goodsArtKey(key.slice('shop-goods-detail/'.length));
+        if(this.artTargets.has(baseKey)){this.paintGoodsArt(baseKey);this.dialog.refreshArtLoad();}
+        return;
+      }
+      if(key.startsWith('p08-joker-')||key.startsWith('shop-joker-detail/')){
+        if(lateJokerRefresh===undefined)lateJokerRefresh=setTimeout(()=>{lateJokerRefresh=undefined;if(this.scene.isActive())this.refreshJokerPictures();},0);
+      }
+    };
+    this.textures.on('addtexture',onLateTexture);
+    this.events.once('shutdown',()=>{clearTimeout(lateJokerRefresh);lateJokerRefresh=undefined;this.textures.off('addtexture',onLateTexture);});
     this.pendingRerollFlip=false;this.pendingPurchaseFlight=undefined;this.pendingToolCue=undefined;this.pendingTransactions=[];this.lastTransactionNotes=[];this.lastPurchaseReceipt=undefined;this.pendingPayment=undefined;
     this.resultFeedback=new ShopResultFeedback();this.resultKey=undefined;this.resultNote=undefined;this.resultPlate=undefined;
     this.events.once('shutdown',()=>{this.resultFeedback.dispose();this.resultLayer?.destroy(true);this.resultLayer=undefined;this.resultNote=undefined;this.resultPlate=undefined;this.resultKey=undefined;});

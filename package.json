@@ -15,6 +15,7 @@
     "test:rules": "vitest run tests/rules.test.ts tests/rational.test.ts tests/r2-command.test.ts tests/content-schema.test.ts",
     "test:run": "vitest run tests/r2-run.test.ts tests/r2-shop.test.ts tests/r2-command.test.ts tests/card-boundary.test.ts tests/run.test.ts tests/shop.test.ts",
     "verify:content": "node scripts/verify-content.mjs",
+    "build:atlases": "node tools/build-thumbnail-atlases.mjs",
     "test:watch": "vitest",
     "verify": "npm run typecheck && npm test && npm run build",
     "shot": "node harness/screenshot.mjs",

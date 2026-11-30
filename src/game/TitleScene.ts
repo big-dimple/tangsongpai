@@ -13,6 +13,7 @@ import {mountTangSongEnsembleBurst} from './TangSongEntranceBurst';
 import {firstPlayerStatus,installTitleNewGameHandler,type FirstPlayerStatus} from './TutorialEntry';
 import {startGuidedTutorial} from './GuidedTutorial';
 import {restoreNoviceGuide} from './NoviceGuide';
+import {playStoryPrologue,shouldAutoPlayStoryPrologue} from './StoryPrologue';
 
 /** The paper home shares loading artwork; native actions keep the original new/continue routes. */
 export class TitleScene extends Phaser.Scene {
@@ -34,7 +35,7 @@ export class TitleScene extends Phaser.Scene {
   init(data?:{seed?:string;onReady?:()=>void}):void {this.seed=data?.seed??new URLSearchParams(location.search).get('seed')??undefined;this.openingReady=data?.onReady;}
   create():void {
     this.leaving=false;this.entering=false;this.launchingTutorial=false;this.firstPlayer='unknown';this.checkingFirstPlayer=false;this.checkedFirstPlayer=false;this.entryMessage='';this.entryGeneration++;this.audio.setScene('menu');this.cameras.main.setBackgroundColor('#F3EADB');
-    this.home?.destroy();this.home=new HomePage({start:cardId=>void this.enterNew(cardId),tutorial:()=>void this.enterTutorial(),resume:()=>void this.continueRun(),skipTutorial:()=>this.skipTutorial()});
+    this.home?.destroy();this.home=new HomePage({start:cardId=>void this.enterNew(cardId),tutorial:()=>void this.enterTutorial(),resume:()=>void this.continueRun(),skipTutorial:()=>void this.skipTutorial(),prologue:()=>void this.watchPrologue()});
     const removeTitleNewGame=installTitleNewGameHandler(()=>void this.enterNew());this.render();warmOpeningImages(this);
     this.entranceDispose?.();
     this.entranceDispose=mountTangSongEnsembleBurst(this.home.root.querySelector<HTMLElement>('.home-cast'),{reducedMotion:this.reducedMotion()});
@@ -91,17 +92,40 @@ export class TitleScene extends Phaser.Scene {
       message:this.entryMessage||session.notice||undefined,
     });
   }
+  private async runOpeningPrologueIfNeeded(generation:number):Promise<boolean> {
+    if(!shouldAutoPlayStoryPrologue(this.reducedMotion()))return true;
+    this.entranceDispose?.();this.entranceDispose=undefined;
+    await playStoryPrologue({game:this.game,reducedMotion:this.reducedMotion()});
+    return generation===this.entryGeneration&&!this.leaving&&this.scene.isActive();
+  }
+  private async watchPrologue():Promise<void> {
+    if(this.leaving||this.entering)return;
+    const generation=++this.entryGeneration;this.entering=true;this.render();
+    try {
+      this.entranceDispose?.();this.entranceDispose=undefined;
+      await playStoryPrologue({game:this.game,reducedMotion:this.reducedMotion(),explicitReplay:true});
+    }finally {
+      if(generation===this.entryGeneration&&!this.leaving){this.entering=false;this.render();}
+    }
+  }
   private ordinaryNew():void {
     this.confirmTitle(()=>{this.audio.curtainOpen();this.audio.openingMotif();beginPaperTransition(this,'unroll');paperSceneStart(this,'character-select',{seed:this.seed},true);});
   }
-  private skipTutorial():void {
+  private async skipTutorial():Promise<void> {
     if(this.leaving||this.launchingTutorial||gameSession().working)return;
-    this.entryGeneration++;this.entering=false;this.ordinaryNew();
+    const generation=++this.entryGeneration;this.entering=true;this.render();
+    try {
+      if(!await this.runOpeningPrologueIfNeeded(generation))return;
+      this.entering=false;this.ordinaryNew();
+    }finally {
+      if(generation===this.entryGeneration&&!this.leaving){this.entering=false;this.render();}
+    }
   }
   private async enterNew(openingCardId?:string):Promise<void> {
     const session=gameSession();if(this.leaving||this.entering||session.working)return;
     const generation=++this.entryGeneration;this.checkingFirstPlayer=false;this.entering=true;this.entryMessage='';this.render();
     try {
+      if(!await this.runOpeningPrologueIfNeeded(generation))return;
       // Give normal boot recovery a moment to finish, while keeping the explicit
       // skip action available if storage is slow or inaccessible.
       if(!session.persistentReady&&!session.run&&!session.storageUnavailable){
@@ -137,6 +161,7 @@ export class TitleScene extends Phaser.Scene {
     if(session.run&&!window.confirm('开始新手首战会切换当前对局，并可能覆盖旧的教程进度。建议先导出需要保留的进度。确定开始吗？'))return;
     const generation=++this.entryGeneration;this.checkingFirstPlayer=false;this.entering=true;this.entryMessage='';this.render();
     try {
+      if(!await this.runOpeningPrologueIfNeeded(generation))return;
       if(!session.loaded||session.storageUnavailable||session.pendingRun||session.run&&!session.lease.writable){
         this.entryMessage='暂时无法开始新手首战，请先完成保存或在这里继续游戏。';return;
       }

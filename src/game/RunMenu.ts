@@ -17,6 +17,7 @@ import {firstChapterGuideDisabled,restoreFirstChapterGuide} from './FirstChapter
 import {installTutorialReplayHandler,requestTitleNewGame} from './TutorialEntry';
 import type {SavedRun} from '../application/SavedRun';
 import {MAX_SAVE_FILE_BYTES} from '../application/SaveArchive';
+import {playStoryPrologue} from './StoryPrologue';
 
 export interface RunMenuActions {
   viewDeck?:()=>void;
@@ -189,6 +190,7 @@ export function installRunMenu(game:Phaser.Game,getActions:()=>RunMenuActions|un
   };
   const removeTutorialReplay=installTutorialReplayHandler(replayTutorial);
   const replay=button('重玩新手教程',async()=>{if(await replayTutorial())close(true);else status.textContent=session.notice||'教程尚未开始，请检查保存状态后重试。';},more);replay.dataset.menuAction='replay-tutorial';
+  const replayPrologue=button('重看开场序幕',async()=>{close(false);const reduced=session.reducedMotion||!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;await playStoryPrologue({game,reducedMotion:reduced,explicitReplay:true});},more);replayPrologue.dataset.menuAction='replay-prologue';
   const skip=button('跳过教程，开始普通游戏',async()=>{if(await skipTutorialToNormal(game))close(true);else status.textContent=session.notice||'请先完成或重试保存，再跳过教程。';},primary);skip.dataset.menuAction='skip-tutorial';
   const speedLabel=document.createElement('label'),speed=document.createElement('select');speedLabel.textContent='计分速度 ';
   for(const value of [1,2,4]){const option=document.createElement('option');option.value=String(value);option.textContent=`${value}×`;speed.append(option);}speed.value=String(session.speed);speedLabel.append(speed);settings.append(speedLabel);

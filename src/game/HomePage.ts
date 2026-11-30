@@ -22,6 +22,7 @@ interface HomeActions {
   tutorial:()=>void;
   resume:()=>void;
   skipTutorial:()=>void;
+  prologue?:()=>void;
 }
 
 const openingFaces = [
@@ -82,6 +83,7 @@ export class HomePage {
   private readonly tutorial:HTMLButtonElement;
   private readonly resume:HTMLButtonElement;
   private readonly skip:HTMLButtonElement;
+  private readonly prologueBtn?:HTMLButtonElement;
   private busy=false;
 
   constructor(actions:HomeActions) {
@@ -97,7 +99,15 @@ export class HomePage {
     const masthead=element('header','home-masthead');
     const genre=element('span','home-genre','唐宋人物 · 扑克构筑');
     const sound=element('div','home-sound');
-    masthead.append(genre,sound);
+    if(actions.prologue){
+      const prologueBtn=action('story-prologue','山河序幕',actions.prologue);
+      prologueBtn.className='home-prologue-btn';
+      prologueBtn.setAttribute('aria-label','观看唐宋牌故事与时代背景序幕');
+      this.prologueBtn=prologueBtn;
+      masthead.append(genre,sound,prologueBtn);
+    }else {
+      masthead.append(genre,sound);
+    }
     const brand=element('div','home-brand');
     const title=element('h1','home-wordmark',GAME_NAME);
     const seal=element('span','load-seal','开卷');
@@ -157,6 +167,7 @@ export class HomePage {
     this.skip.hidden=model.playerStatus==='returning';
     this.skip.disabled=this.busy||!model.canSkipTutorial;
     this.skip.className='home-secondary';
+    if(this.prologueBtn)this.prologueBtn.disabled=this.busy;
     this.pickHint.hidden=!first;
     for(const pick of this.picks){
       pick.hidden=!first;
@@ -166,7 +177,7 @@ export class HomePage {
 
   confirm():void {
     this.busy=true;
-    for(const button of [this.start,this.tutorial,this.resume,this.skip,...this.picks])button.disabled=true;
+    for(const button of [this.start,this.tutorial,this.resume,this.skip,...(this.prologueBtn?[this.prologueBtn]:[]),...this.picks])button.disabled=true;
     this.root.setAttribute('aria-busy','true');
   }
 

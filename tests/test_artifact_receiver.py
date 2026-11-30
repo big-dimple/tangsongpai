@@ -1,4 +1,6 @@
 """Exercise the server decision path without contacting or changing production."""
+from email.parser import BytesParser
+from email.policy import default as email_policy
 import importlib.util
 import json
 from pathlib import Path
@@ -11,6 +13,11 @@ spec = importlib.util.spec_from_file_location(
     'artifact_receiver', Path(__file__).resolve().parents[1] / 'scripts/tangsongpai-artifact-deploy.py')
 receiver = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(receiver)
+
+upload_spec = importlib.util.spec_from_file_location(
+    'cloudflare_uploader', Path(__file__).resolve().parents[1] / 'scripts/tangsongpai-upload-cloudflare.py')
+uploader = importlib.util.module_from_spec(upload_spec)
+upload_spec.loader.exec_module(uploader)
 
 REVISION = 'a' * 40
 PREVIOUS = 'b' * 40
@@ -117,6 +124,126 @@ class ArtifactReceiverTest(unittest.TestCase):
                     if should_rollback:
                         self.assertEqual(pages.call_args.args, (f'/deployments/{ROLLBACK_ID}/rollback', 'POST'))
                 self.assertFalse((self.state / 'deployed-revision').exists())
+
+
+class CloudflareUploadTest(unittest.TestCase):
+    def make_dist(self, *, headers_text=None, extra_files=None):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        dist = Path(directory.name)
+        (dist / 'index.html').write_text('<!doctype html><title>TangSongPai</title>', encoding='utf-8')
+        (dist / 'build-info.json').write_text(json.dumps({'revision': REVISION}), encoding='utf-8')
+        if headers_text is not None:
+            (dist / '_headers').write_bytes(headers_text.encode('utf-8'))
+        for rel, content in (extra_files or {}).items():
+            target = dist / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content if isinstance(content, bytes) else content.encode('utf-8'))
+        return dist
+
+    def parse_multipart(self, body, content_type):
+        raw = b'Content-Type: ' + content_type.encode('ascii') + b'\r\nMIME-Version: 1.0\r\n\r\n' + body
+        message = BytesParser(policy=email_policy).parsebytes(raw)
+        parts = {}
+        for part in message.iter_parts():
+            parts[part.get_param('name', header='Content-Disposition')] = {
+                'filename': part.get_param('filename', header='Content-Disposition'),
+                'content_type': part.get_content_type(),
+                'payload': part.get_payload(decode=True),
+            }
+        return parts
+
+    def test_dist_headers_uploaded_as_dedicated_multipart_field_and_excluded_from_manifest(self):
+        headers_text = '/index.html\n  Cache-Control: no-cache, must-revalidate\n\n/assets/*\n  Cache-Control: public, max-age=86400\n'
+        dist = self.make_dist(headers_text=headers_text, extra_files={'assets/app.js': 'console.log(1);'})
+        calls = []
+
+        def fake_call(url, token, data=None, content_type='application/json'):
+            calls.append((url, token, data, content_type))
+            if url.endswith('/upload-token'):
+                return {'jwt': 'fake-jwt'}
+            if url.endswith('/check-missing'):
+                hashes = json.loads(data)['hashes']
+                return hashes
+            if url.endswith('/assets/upload'):
+                return {}
+            if url.endswith('/deployments'):
+                return {'id': 'dep-1', 'url': PREVIEW}
+            if url.endswith('/upsert-hashes'):
+                return {}
+            raise AssertionError('unexpected url: ' + url)
+
+        with patch.object(uploader, 'load_credentials', return_value={'ACCOUNT_ID': 'acct', 'TOKEN': 'tok'}), \
+                patch.object(uploader, 'call', side_effect=fake_call):
+            deployment = uploader.upload(dist)
+
+        self.assertEqual(deployment['url'], PREVIEW)
+        check_missing_call = next(c for c in calls if c[0].endswith('/check-missing'))
+        upload_call = next(c for c in calls if c[0].endswith('/assets/upload'))
+        deploy_call = next(c for c in calls if c[0].endswith('/deployments'))
+        upsert_call = next(c for c in calls if c[0].endswith('/upsert-hashes'))
+
+        parts = self.parse_multipart(deploy_call[2], deploy_call[3])
+        self.assertEqual(set(parts), {'manifest', 'branch', '_headers'})
+        manifest = json.loads(parts['manifest']['payload'].decode('utf-8'))
+        self.assertNotIn('/_headers', manifest)
+        self.assertEqual(set(manifest), {'/index.html', '/build-info.json', '/assets/app.js'})
+        self.assertEqual(parts['branch']['payload'], b'main')
+        self.assertEqual(parts['_headers']['filename'], '_headers')
+        self.assertEqual(parts['_headers']['content_type'], 'text/plain')
+        self.assertEqual(parts['_headers']['payload'], headers_text.encode('utf-8'))
+
+        expected_hashes = set(manifest.values())
+        self.assertEqual(set(json.loads(check_missing_call[2])['hashes']), expected_hashes)
+        self.assertEqual({item['key'] for item in json.loads(upload_call[2])}, expected_hashes)
+        self.assertEqual(set(json.loads(upsert_call[2])['hashes']), expected_hashes)
+
+    def test_missing_headers_preserves_existing_deployment_multipart_shape(self):
+        dist = self.make_dist(headers_text=None)
+        deploy_calls = []
+
+        def fake_call(url, token, data=None, content_type='application/json'):
+            if url.endswith('/upload-token'):
+                return {'jwt': 'fake-jwt'}
+            if url.endswith('/check-missing'):
+                return []
+            if url.endswith('/deployments'):
+                deploy_calls.append((data, content_type))
+                return {'id': 'dep-2', 'url': PREVIEW}
+            if url.endswith('/upsert-hashes'):
+                return {}
+            raise AssertionError('unexpected url: ' + url)
+
+        with patch.object(uploader, 'load_credentials', return_value={'ACCOUNT_ID': 'acct', 'TOKEN': 'tok'}), \
+                patch.object(uploader, 'call', side_effect=fake_call):
+            uploader.upload(dist)
+
+        self.assertEqual(len(deploy_calls), 1)
+        parts = self.parse_multipart(*deploy_calls[0])
+        self.assertEqual(set(parts), {'manifest', 'branch'})
+        self.assertNotIn('_headers', parts)
+
+    def test_boundary_collision_and_nested_headers_are_handled_safely(self):
+        dist = self.make_dist(
+            headers_text='# ----tangsongpai-pages-boundary\n/index.html\n  Cache-Control: no-cache\n',
+            extra_files={'assets/_headers': 'not-root-headers'},
+        )
+        manifest, _, headers_bytes = uploader.collect_dist(dist)
+        self.assertNotIn('/_headers', manifest)
+        self.assertIn('/assets/_headers', manifest)
+        body, content_type = uploader.build_deployment_body(manifest, headers_bytes=headers_bytes)
+        parts = self.parse_multipart(body, content_type)
+        self.assertEqual(parts['_headers']['payload'], headers_bytes)
+
+        symlink_dist = self.make_dist(headers_text=None)
+        headers_path = symlink_dist / '_headers'
+        try:
+            headers_path.symlink_to(symlink_dist / 'index.html')
+        except OSError:
+            pass
+        else:
+            with self.assertRaisesRegex(ValueError, 'symlink'):
+                uploader.collect_dist(symlink_dist)
 
 
 if __name__ == '__main__':

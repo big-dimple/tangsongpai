@@ -2,10 +2,19 @@ import type Phaser from 'phaser';
 import {assertCharacterArtReference,assertCharacterArtDimensions,characterArtByKey} from './CharacterArt';
 
 /** At most four transfers (original separate pools allowed six), two per lane: visible faces > optional detail > speculative stage images.
- * Preempted optional work keeps its subscribers and resumes after the visible faces.
+ * Preempted optional/speculative work keeps its subscribers and resumes after the visible faces.
  */
 type Transfer<T>={lane:string;priority:number;run:(signal:AbortSignal)=>Promise<T>;resolve:(value:T)=>void;reject:(reason:unknown)=>void;signal?:AbortSignal;controller?:AbortController;preempted?:boolean;cancel:()=>void};
 const waiting:Transfer<any>[]=[],running=new Set<Transfer<any>>();
+const FETCH_DEADLINE_MS=10000;
+const DECODE_DEADLINE_MS=4500;
+const TRANSIENT_RETRY_DELAYS_MS=[400,1200,2500,5000] as const;
+
+export function hasActiveForegroundArt():boolean {
+  for(const work of running)if(work.priority>=1)return true;
+  return false;
+}
+
 export function artTransfer<T>(run:(signal:AbortSignal)=>Promise<T>,priority:number,signal?:AbortSignal,lane='optional'):Promise<T> {
   if(signal?.aborted)return Promise.reject(Error('art-aborted'));
   return new Promise((resolve,reject)=>{
@@ -14,13 +23,21 @@ export function artTransfer<T>(run:(signal:AbortSignal)=>Promise<T>,priority:num
       work.controller?.abort();
     }};
     signal?.addEventListener('abort',work.cancel,{once:true});waiting.push(work);
-    schedule(priority);
+    schedule(priority,lane);
   });
 }
 /** All newly visible demand, including shared-job promotion, uses the same preemption rule. */
-function schedule(priority:number):void {
-  // Never interrupt an already preempted HD again while its abort settles.
-  if(priority===2)for(const active of running)if(active.priority===1&&!active.preempted&&!active.controller?.signal.aborted){active.preempted=true;active.controller?.abort();}
+function schedule(priority:number,lane='optional'):void {
+  // Never interrupt an already preempted transfer again while its abort settles.
+  if(priority===2){
+    const preemptSpeculative=lane==='joker'||lane==='goods';
+    for(const active of running){
+      if(active.preempted||active.controller?.signal.aborted)continue;
+      const yieldHd=active.priority===1;
+      const yieldBg=preemptSpeculative&&active.priority===0&&(active.lane===lane||running.size>=4);
+      if(yieldHd||yieldBg){active.preempted=true;active.controller?.abort();}
+    }
+  }
   pump();
 }
 function pump():void {
@@ -42,6 +59,59 @@ function pump():void {
   }
 }
 
+function sleepAbortable(ms:number,signal:AbortSignal):Promise<void> {
+  if(signal.aborted)return Promise.reject(Error('art-aborted'));
+  return new Promise((resolve,reject)=>{
+    const abort=()=>{clearTimeout(timer);reject(Error('art-aborted'));};
+    const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve();},ms);
+    signal.addEventListener('abort',abort,{once:true});
+  });
+}
+
+async function fetchArtBlob(url:string,maxBytes:number,transferSignal:AbortSignal,priority:{value:number}):Promise<Blob> {
+  let lastError:unknown;
+  for(let attempt=0;attempt<=TRANSIENT_RETRY_DELAYS_MS.length;attempt++){
+    if(transferSignal.aborted)throw Error('art-aborted');
+    const attemptController=new AbortController();
+    const requestSignal=typeof AbortSignal!=='undefined'&&typeof AbortSignal.any==='function'
+      ?AbortSignal.any([transferSignal,attemptController.signal])
+      :attemptController.signal;
+    const forwardAbort=()=>attemptController.abort();
+    if(requestSignal===attemptController.signal)transferSignal.addEventListener('abort',forwardAbort,{once:true});
+    let timedOut=false;
+    const fetchDeadline=setTimeout(()=>{timedOut=true;attemptController.abort();},FETCH_DEADLINE_MS);
+    try {
+      const response=await fetch(url,{signal:requestSignal,credentials:'same-origin',priority:priority.value===2?'high':'low'});
+      if(!response.ok)throw Object.assign(Error('art-http-'+response.status),{retryable:response.status===408||response.status===429||response.status>=500});
+      if(Number(response.headers.get('content-length'))>maxBytes)throw Object.assign(Error('art-budget'),{retryable:false});
+      const reader=response.body?.getReader();if(!reader)throw Error('art-body');
+      const chunks:Uint8Array[]=[];let bytes=0;
+      try{
+        while(true){
+          const next=await reader.read();
+          if(next.done)break;
+          bytes+=next.value.byteLength;
+          if(bytes>maxBytes){await reader.cancel();throw Object.assign(Error('art-budget'),{retryable:false});}
+          chunks.push(next.value);
+        }
+      }finally{reader.releaseLock();}
+      if(transferSignal.aborted)throw Error('art-aborted');
+      return new Blob(chunks as BlobPart[],{type:response.headers.get('content-type')??'image/webp'});
+    }catch(error){
+      if(transferSignal.aborted)throw Error('art-aborted');
+      const normalized=timedOut?Object.assign(Error('art-fetch-timeout'),{retryable:true}):error;
+      lastError=normalized;
+      const retryable=(normalized as {retryable?:boolean})?.retryable!==false;
+      if(!retryable||attempt>=TRANSIENT_RETRY_DELAYS_MS.length)throw normalized;
+      await sleepAbortable(TRANSIENT_RETRY_DELAYS_MS[attempt],transferSignal);
+    }finally{
+      clearTimeout(fetchDeadline);
+      transferSignal.removeEventListener('abort',forwardAbort);
+    }
+  }
+  throw lastError??Error('art-fetch-failed');
+}
+
 type TextureWork={url:string;controller:AbortController;consumers:number;promise?:Promise<void>;priority:{value:number}};
 const games=new WeakMap<Phaser.Game,Map<string,TextureWork>>();
 /** Promote without adding a subscriber, restarting a transfer, or spending a retry. */
@@ -49,7 +119,7 @@ export function promoteArtTexture(game:Phaser.Game,key:string):void {
   const work=games.get(game)?.get(key);if(!work||work.controller.signal.aborted||work.priority.value===2)return;
   work.priority.value=2;
   const transfer=[...waiting,...running].find(candidate=>candidate.signal===work.controller.signal);
-  if(transfer){transfer.priority=2;schedule(2);}
+  if(transfer){transfer.priority=2;schedule(2,transfer.lane);}
 }
 /** Texture manager is the only thumbnail cache. Jobs are shared across scene/warmup owners. */
 export function loadArtTexture(game:Phaser.Game,key:string,url:string,signal:AbortSignal,visible=true):Promise<void> {
@@ -65,25 +135,21 @@ export function loadArtTexture(game:Phaser.Game,key:string,url:string,signal:Abo
     work={url,controller,consumers:0,priority,promise:undefined};jobs.set(key,work);
     const current=work;
     work.promise=artTransfer(async transferSignal=>{
-      const deadline=setTimeout(()=>controller.abort(),4500);let source:string|undefined;let image:HTMLImageElement|undefined;
+      let source:string|undefined;let image:HTMLImageElement|undefined;let decodeDeadline:ReturnType<typeof setTimeout>|undefined;
       const cleanup=()=>{image?.removeAttribute('src');if(source){URL.revokeObjectURL(source);source=undefined;}};
       transferSignal.addEventListener('abort',cleanup,{once:true});
       try {
-        const response=await fetch(url,{signal:transferSignal,credentials:'same-origin',priority:priority.value===2?'high':'low'});
-        if(!response.ok)throw Object.assign(Error('art-http-'+response.status),{retryable:response.status===408||response.status===429||response.status>=500});
-        if(Number(response.headers.get('content-length'))>maxBytes)throw Object.assign(Error('art-budget'),{retryable:false});
-        const reader=response.body?.getReader();if(!reader)throw Error('art-body');
-        const chunks:Uint8Array[]=[];let bytes=0;
-        try{while(true){const next=await reader.read();if(next.done)break;bytes+=next.value.byteLength;if(bytes>maxBytes){await reader.cancel();throw Object.assign(Error('art-budget'),{retryable:false});}chunks.push(next.value);}}finally{reader.releaseLock();}
+        const blob=await fetchArtBlob(url,maxBytes,transferSignal,priority);
         if(transferSignal.aborted)throw Error('art-aborted');
-        source=URL.createObjectURL(new Blob(chunks as BlobPart[],{type:response.headers.get('content-type')??'image/webp'}));
+        decodeDeadline=setTimeout(()=>controller.abort(),DECODE_DEADLINE_MS);
+        source=URL.createObjectURL(blob);
         image=new Image();image.decoding='async';image.src=source;
         try{await image.decode();}catch{throw Object.assign(Error('art-decode'),{retryable:false});}
         if(transferSignal.aborted)throw Error('art-aborted');
         assertCharacterArtDimensions(url,image.naturalWidth,image.naturalHeight);
         if(image.naturalWidth*image.naturalHeight>maxPixels)throw Object.assign(Error('art-pixels'),{retryable:false});
         if(!game.textures.exists(key))game.textures.addImage(key,image);
-      }finally{clearTimeout(deadline);transferSignal.removeEventListener('abort',cleanup);if(source)URL.revokeObjectURL(source);}
+      }finally{clearTimeout(decodeDeadline);transferSignal.removeEventListener('abort',cleanup);if(source)URL.revokeObjectURL(source);}
     },priority.value,controller.signal,key.startsWith('goods-art/')?'goods':key.includes('joker-')?'joker':'optional').finally(()=>{if(jobs!.get(key)===current)jobs!.delete(key);});
   }else if(visible)promoteArtTexture(game,key);
   const current=work;current.consumers++;

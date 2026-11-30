@@ -4,16 +4,45 @@ import {assetUrl} from './theme';
 import {loadArtTexture} from './ArtTextureLoading';
 
 export interface JokerArtLoadState {status:'unregistered'|'idle'|'loading'|'loaded'|'failed';attempts:number;reason?:string}
-interface Entry extends JokerArtLoadState {retried:boolean;controller?:AbortController;promise?:Promise<boolean>;timer?:ReturnType<typeof setTimeout>}
+interface Entry extends JokerArtLoadState {retried:boolean;retryable?:boolean;controller?:AbortController;promise?:Promise<boolean>;timer?:ReturnType<typeof setTimeout>}
 const loaders=new WeakMap<Phaser.Scene,ThumbnailLoads>();
 const registered=(id:string)=>JOKER_ART.find(art=>art.id===id);
+const registeredByKey=(key:string)=>JOKER_ART.find(art=>art.key===key);
 class ThumbnailLoads {
   readonly entries=new Map<string,Entry>();
   private wanted=new Set<string>();
   private disposed=false;
   private refresh=()=>{};
   private refreshTimer?:ReturnType<typeof setTimeout>;
-  constructor(private readonly scene:Phaser.Scene){scene.events.once('shutdown',this.shutdown);scene.events.once('destroy',this.shutdown);}
+  constructor(private readonly scene:Phaser.Scene){
+    scene.events.once('shutdown',this.shutdown);scene.events.once('destroy',this.shutdown);
+    scene.textures?.on?.('addtexture',this.onTextureAdded);
+    if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('online',this.onRecover);
+    if(typeof document!=='undefined'&&typeof document.addEventListener==='function')document.addEventListener('visibilitychange',this.onVisibility);
+  }
+  private readonly onTextureAdded=(key:string)=>{
+    if(this.disposed)return;
+    const art=registeredByKey(key);if(!art)return;
+    const entry=this.entries.get(art.id);
+    if(entry){
+      if(entry.status==='loaded')return;
+      clearTimeout(entry.timer);entry.timer=undefined;
+      entry.status='loaded';entry.reason=undefined;this.notify();
+    }else if(this.wanted.has(art.id)){
+      this.entries.set(art.id,{status:'loaded',attempts:0,retried:false});this.notify();
+    }
+  };
+  private readonly onVisibility=()=>{if(typeof document!=='undefined'&&!document.hidden)this.onRecover();};
+  private readonly onRecover=()=>{
+    if(this.disposed||!this.scene.sys?.settings?.active)return;
+    if(typeof navigator!=='undefined'&&navigator.onLine===false)return;
+    for(const id of this.wanted){
+      const entry=this.entries.get(id);
+      if(entry&&entry.status==='failed'&&entry.retryable!==false&&!this.scene.textures.exists(registered(id)!.key)){
+        void this.requestOne(id,true);
+      }
+    }
+  };
   request(ids:readonly string[],refresh:()=>void,manual=false):Promise<boolean> {
     this.refresh=refresh;const wanted=[...new Set(ids)].filter(id=>registered(id));
     if(!manual)this.wanted=new Set(wanted);else wanted.forEach(id=>this.wanted.add(id));
@@ -28,15 +57,16 @@ class ThumbnailLoads {
     if(this.scene.textures.exists(art.key)){entry.status='loaded';entry.reason=undefined;return Promise.resolve(true);}
     if(entry.status==='loading'||entry.timer!==undefined)return entry.promise!;
     if(entry.status==='failed'&&!manual)return Promise.resolve(false);
-    clearTimeout(entry.timer);entry.timer=undefined;entry.status='loading';entry.reason=undefined;entry.attempts++;
+    clearTimeout(entry.timer);entry.timer=undefined;entry.status='loading';entry.reason=undefined;entry.retryable=undefined;entry.attempts++;
     const controller=new AbortController();entry.controller=controller;const current=entry;
     return entry.promise=loadArtTexture(this.scene.game,art.key,assetUrl(art.path),controller.signal).then(()=>{
       if(this.disposed||controller.signal.aborted)return false;
       current.status='loaded';current.reason=undefined;this.notify();return true;
     },error=>{
       if(this.disposed||controller.signal.aborted)return false;
-      current.status='failed';current.reason=String(error?.message??'network');this.notify();
-      if(!current.retried&&error?.retryable!==false&&this.wanted.has(id)){
+      if(this.scene.textures.exists(art.key)){current.status='loaded';current.reason=undefined;this.notify();return true;}
+      current.status='failed';current.reason=String(error?.message??'network');current.retryable=error?.retryable!==false;this.notify();
+      if(!current.retried&&current.retryable&&this.wanted.has(id)){
         current.retried=true;
         return new Promise<boolean>(resolve=>{
           const abort=()=>{clearTimeout(current.timer);current.timer=undefined;resolve(false);};controller.signal.addEventListener('abort',abort,{once:true});
@@ -56,7 +86,11 @@ class ThumbnailLoads {
   private readonly shutdown=()=>{
     if(this.disposed)return;this.disposed=true;clearTimeout(this.refreshTimer);
     for(const entry of this.entries.values()){entry.controller?.abort();clearTimeout(entry.timer);}
-    this.entries.clear();this.scene.events.off('shutdown',this.shutdown);this.scene.events.off('destroy',this.shutdown);loaders.delete(this.scene);
+    this.entries.clear();
+    this.scene.textures?.off?.('addtexture',this.onTextureAdded);
+    if(typeof window!=='undefined'&&typeof window.removeEventListener==='function')window.removeEventListener('online',this.onRecover);
+    if(typeof document!=='undefined'&&typeof document.removeEventListener==='function')document.removeEventListener('visibilitychange',this.onVisibility);
+    this.scene.events.off('shutdown',this.shutdown);this.scene.events.off('destroy',this.shutdown);loaders.delete(this.scene);
   };
 }
 export function jokerArtLoadState(scene:Phaser.Scene,id:string):JokerArtLoadState {

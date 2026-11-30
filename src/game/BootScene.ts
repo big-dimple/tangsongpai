@@ -6,8 +6,10 @@ import {gameSession} from './session';
 import {P00_ASSETS,assetUrl} from './theme';
 import {prepareTitleEnsembleImages,type EnsemblePreparation} from './TangSongEntranceBurst';
 import {ensureCardShadow,publishPaperGrain} from './PaperStock';
+import {ensureThumbnailAtlases,type AtlasLoadProgress} from './ThumbnailAtlasLoader';
+import {startAssetPrewarmer} from './AssetPrewarmer';
 
-/** Prepare the paper, the visible title reveal and a small first-interaction sound set. */
+/** Prepare the paper, thumbnail atlases, visible title reveal and a small first-interaction sound set. */
 export class BootScene extends Phaser.Scene {
   constructor() { super('boot'); }
 
@@ -20,14 +22,15 @@ export class BootScene extends Phaser.Scene {
     const loaded=new Set<string>(),failed=new Set<string>();
     let sound:OpeningSoundProgress={loaded:0,total:0,status:'loading'};
     let portraits:EnsemblePreparation={loaded:0,total:0,failed:0,status:'loading'};
+    let atlases:AtlasLoadProgress={loaded:0,total:0,failed:0,status:'loading'};
     const refresh=()=>{
       if(generation!==this.generation||this.loading!==loading)return;
-      const complete=sound.status!=='loading'&&portraits.status!=='loading';
-      const total=P00_ASSETS.length+sound.total+portraits.total;
-      const count=loaded.size+sound.loaded+portraits.loaded;
-      const errors=failed.size+portraits.failed;
-      const label=complete&&(sound.status==='degraded'||portraits.status==='degraded'||errors)
-        ?'部分资源稍后继续准备':'准备纸面、群英与常用声音';
+      const complete=sound.status!=='loading'&&portraits.status!=='loading'&&atlases.status!=='loading';
+      const total=P00_ASSETS.length+sound.total+portraits.total+atlases.total;
+      const count=loaded.size+sound.loaded+portraits.loaded+atlases.loaded;
+      const errors=failed.size+portraits.failed+atlases.failed;
+      const label=complete&&(sound.status==='degraded'||portraits.status==='degraded'||atlases.status==='degraded'||errors)
+        ?'部分资源稍后继续准备':'准备纸面、卡面图集与常用声音';
       loading.initial(count,total,errors,complete,label);
     };
     const complete=(key:string)=>{loaded.add(key);failed.delete(key);refresh();};
@@ -42,10 +45,11 @@ export class BootScene extends Phaser.Scene {
     const images=loading.host.dataset.loadMotion==='reduce'
       ?Promise.resolve().then(()=>{portraits={loaded:0,total:0,failed:0,status:'ready'};refresh();})
       :prepareTitleEnsembleImages(p=>{portraits=p;refresh();});
+    const atlasTask=ensureThumbnailAtlases(this.game,p=>{atlases=p;refresh();},{timeoutMs:2500}).then(p=>{atlases=p;refresh();});
     const warmupDisplayFont=typeof document!=='undefined'&&document.fonts?.load
       ?Promise.race([document.fonts.load('400 24px "Tangsongpai XiaoWei"').catch(()=>[]),new Promise<void>(resolve=>setTimeout(resolve,350))])
       :Promise.resolve();
-    this.opening=Promise.all([audio,images,warmupDisplayFont]).then(()=>undefined);
+    this.opening=Promise.all([audio,images,atlasTask,warmupDisplayFont]).then(()=>undefined);
     refresh();
     // File-local settings are required: Phaser's image defaults override loader.timeout with 0.
     const svgXHR:Phaser.Types.Loader.XHRSettingsObject={responseType:'text',timeout:5000};
@@ -66,6 +70,7 @@ export class BootScene extends Phaser.Scene {
       await new Promise(resolve=>setTimeout(resolve,delay));
       if(generation!==this.generation||!loading)return;
       void prepareDestinationBackground(this.game,'title').catch(error=>console.warn('[boot] 首屏素材将在后台重试',error));
+      startAssetPrewarmer(this.game);
       const query=new URLSearchParams(location.search),seed=query.get('seed')??undefined;
       // The title owns the loading dialog until its home and scroll have mounted,
       // avoiding a blank frame and a replay of the paper's entry animations.

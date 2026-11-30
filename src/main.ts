@@ -15,6 +15,7 @@ import {installViewport,viewportMetrics} from './platform/Viewport';
 import {prefersCanvasRenderer} from './platform/Renderer';
 import {installGamepadNavigation} from './game/GamepadNavigation';
 import {warmCinematicTransitions} from './game/CinematicTransitions';
+import {registerAssetServiceWorker} from './platform/ServiceWorker';
 
 const viewport=viewportMetrics();
 
@@ -43,6 +44,7 @@ document.title=GAME_NAME;document.querySelector('meta[name=description]')?.setAt
 game.canvas.setAttribute('aria-label',GAME_NAME+'牌桌，方向键聚焦手牌，空格选牌，Enter 查看详情');
 installRunMenu(game);
 installGamepadNavigation(game);
+registerAssetServiceWorker();
 game.events.once('ready',()=>warmCinematicTransitions(game));
 const audio=AudioEngine.shared;
 const stopOpeningAudio=installOpeningAudio(audio);

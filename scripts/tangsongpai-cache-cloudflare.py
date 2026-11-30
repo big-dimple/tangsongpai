@@ -40,9 +40,10 @@ def post_json(url, token, payload):
 def main():
     if len(sys.argv) != 2 or not Path(sys.argv[1]).is_dir():
         raise ValueError('Usage: tangsongpai-cache-cloudflare.py DIST_DIR')
+    dist = Path(sys.argv[1])
     hashes = []
-    for path in Path(sys.argv[1]).rglob('*'):
-        if path.is_file():
+    for path in dist.rglob('*'):
+        if path.is_file() and path.relative_to(dist).as_posix() != '_headers':
             hashes.append(hashlib.md5(path.read_bytes()).hexdigest())
     config = credentials()
     url = 'https://api.cloudflare.com/client/v4/accounts/' + config['ACCOUNT_ID'] + '/pages/projects/dachoupai/upload-token'
