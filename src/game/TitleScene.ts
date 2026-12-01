@@ -5,6 +5,7 @@ import {beginPaperTransition} from './PaperTransition';
 import Phaser from 'phaser';
 import {warmupPrologueAudio} from '../audio/PrologueAudio';
 import {AudioEngine} from '../audio/AudioEngine';
+import {heroVoice} from '../audio/HeroVoice';
 import {gameSession} from './session';
 import {prepareSavedTutorial,routeSavedRun} from './RunMenu';
 import {selectionModeName} from './ModeSelectDialog';
@@ -31,23 +32,28 @@ export class TitleScene extends Phaser.Scene {
   private entryGeneration=0;
   private entryMessage='';
   private openingReady?:()=>void;
+  private openingGateLaunched=false;
   private readonly audio=AudioEngine.shared;
   constructor(){super('title');}
   init(data?:{seed?:string;onReady?:()=>void}):void {this.seed=data?.seed??new URLSearchParams(location.search).get('seed')??undefined;this.openingReady=data?.onReady;}
   create():void {
-    this.leaving=false;this.entering=false;this.launchingTutorial=false;this.firstPlayer='unknown';this.checkingFirstPlayer=false;this.checkedFirstPlayer=false;this.entryMessage='';this.entryGeneration++;this.audio.setScene('menu');this.cameras.main.setBackgroundColor('#F3EADB');
+    this.leaving=false;this.entering=false;this.launchingTutorial=false;this.openingGateLaunched=false;this.firstPlayer='unknown';this.checkingFirstPlayer=false;this.checkedFirstPlayer=false;this.entryMessage='';this.entryGeneration++;heroVoice.stop();this.audio.setScene('menu');this.cameras.main.setBackgroundColor('#F3EADB');
     this.home?.destroy();this.home=new HomePage({start:cardId=>void this.enterNew(cardId),tutorial:()=>void this.enterTutorial(),resume:()=>void this.continueRun(),skipTutorial:()=>void this.skipTutorial(),prologue:()=>void this.watchPrologue()});
     const removeTitleNewGame=installTitleNewGameHandler(()=>void this.enterNew());this.render();warmOpeningImages(this);
+    const shouldOpenGate=shouldAutoPlayStoryPrologue(this.reducedMotion());
     const audioWarmTimer=!this.reducedMotion()&&this.audio.getPrologueGain()>0
       ?window.setTimeout(()=>warmupPrologueAudio(typeof navigator!=='undefined'&&/Mobile|Android|iPhone|iPad/i.test(navigator.userAgent)),1200)
       :undefined;
     this.entranceDispose?.();
-    this.entranceDispose=mountTangSongEnsembleBurst(this.home.root.querySelector<HTMLElement>('.home-cast'),{reducedMotion:this.reducedMotion()});
+    this.entranceDispose=shouldOpenGate?undefined:mountTangSongEnsembleBurst(this.home.root.querySelector<HTMLElement>('.home-cast'),{reducedMotion:this.reducedMotion()});
     const dismissEntrance=()=>{this.entranceDispose?.();this.entranceDispose=undefined;};
     const interaction=(event:Event)=>{if(event.isTrusted)dismissEntrance();};
     const visibility=()=>{if(document.hidden)dismissEntrance();};
     window.addEventListener('pointerdown',interaction,{capture:true});window.addEventListener('keydown',interaction,{capture:true});document.addEventListener('visibilitychange',visibility);
     this.openingReady?.();this.openingReady=undefined;
+    if(shouldOpenGate){
+      void this.launchEntryPrologueGate();
+    }
     this.game.canvas.setAttribute('aria-label',GAME_NAME+' · 首页');this.game.canvas.setAttribute('aria-hidden','true');
     const keyboardOpen=(event:KeyboardEvent)=>{
       const element=document.activeElement;
@@ -96,7 +102,19 @@ export class TitleScene extends Phaser.Scene {
       message:this.entryMessage||session.notice||undefined,
     });
   }
+  private async launchEntryPrologueGate():Promise<void> {
+    if(this.leaving||this.entering||this.openingGateLaunched)return;
+    this.openingGateLaunched=true;
+    const generation=this.entryGeneration;this.entering=true;this.render();
+    try {
+      this.entranceDispose?.();this.entranceDispose=undefined;
+      await playStoryPrologue({game:this.game,reducedMotion:this.reducedMotion(),explicitReplay:true,requireInteraction:true});
+    }finally {
+      if(generation===this.entryGeneration&&!this.leaving){this.entering=false;this.render();}
+    }
+  }
   private async runOpeningPrologueIfNeeded(generation:number):Promise<boolean> {
+    if(this.openingGateLaunched)return true;
     if(!shouldAutoPlayStoryPrologue(this.reducedMotion()))return true;
     this.entranceDispose?.();this.entranceDispose=undefined;
     await playStoryPrologue({game:this.game,reducedMotion:this.reducedMotion()});

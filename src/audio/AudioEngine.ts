@@ -120,6 +120,42 @@ export class AudioEngine {
   private roomQuiet=false;
   private openingMotifPlayed=false;
   private prologueIsolated=false;
+  private readonly voiceSilenceListeners = new Set<() => void>();
+
+  /** Subscribe to audio-silence transitions (mute, background suspend, prologue isolation). */
+  onVoiceSilence(listener: () => void): () => void {
+    this.voiceSilenceListeners.add(listener);
+    return () => this.voiceSilenceListeners.delete(listener);
+  }
+
+  private notifyVoiceSilence(): void {
+    for (const listener of this.voiceSilenceListeners) {
+      try {
+        listener();
+      } catch {
+        /* Listener cleanup must never disrupt audio state. */
+      }
+    }
+  }
+
+  /** Provide the live WebAudio context, SFX bus, and scaled gain for hero voice playback. */
+  getVoiceOutput(): { context: AudioContext; bus: GainNode; volume: number } | null {
+    if (this.masterMuted || this.suspended || this.hidden() || this.prologueIsolated || this.volumes.master <= 0 || this.volumes.sfx <= 0) {
+      return null;
+    }
+    const context = this.ensureContext();
+    if (!context || !this.gains || context.state === 'closed') return null;
+    return {
+      context,
+      bus: this.gains.sfx,
+      volume: bounded(this.volumes.master * this.volumes.sfx, 1),
+    };
+  }
+
+  /** Duck background music cleanly while a hero voice line plays. */
+  duckForVoice(durationSec: number): void {
+    this.duckMusic(Math.min(1.5, Math.max(0.4, Number.isFinite(durationSec) ? durationSec : 0.8)), 0.52);
+  }
 
   /** Temporarily isolate game BGM during the opening story prologue without changing saved preferences. */
   setPrologueIsolated(isolated:boolean):void {
@@ -129,6 +165,7 @@ export class AudioEngine {
       this.stopScoreFire();
       this.stopMusic();
       this.stopVoices();
+      this.notifyVoiceSilence();
       this.duckUntil=0;
       this.applyVolume('music');
     }else if(!this.suspended&&!this.hidden()&&(this.unlocked||this.openingRequested)&&!this.musicGestureRequired){
@@ -164,7 +201,7 @@ export class AudioEngine {
   set muted(value: boolean) {
     this.masterMuted = value;
     this.applyVolume('master');
-    if (value) { this.stopScoreFire(); this.stopMusic(); this.stopVoices(); this.duckUntil = 0; this.applyVolume('music'); }
+    if (value) { this.stopScoreFire(); this.stopMusic(); this.stopVoices(); this.notifyVoiceSilence(); this.duckUntil = 0; this.applyVolume('music'); }
     else if (this.unlocked) void this.unlock();
     this.syncRoom();
     this.musicStateChanged();
@@ -189,7 +226,7 @@ export class AudioEngine {
     if (this.volumes[bus] === 0) {
       if (bus === 'music' || bus === 'master') this.stopMusic();
       if (bus === 'sfx' || bus === 'master') {
-        this.stopScoreFire(); this.stopVoices('sfx'); this.stopVoices('ui');
+        this.stopScoreFire(); this.stopVoices('sfx'); this.stopVoices('ui'); this.notifyVoiceSilence();
       }
     } else if (bus === 'music' || bus === 'master') {
       if (this.unlocked) void this.unlock();
@@ -246,6 +283,7 @@ export class AudioEngine {
     this.stopScoreFire();
     this.stopMusic();
     this.stopVoices();
+    this.notifyVoiceSilence();
     this.duckUntil = 0;
     this.applyVolume('music');
     try {

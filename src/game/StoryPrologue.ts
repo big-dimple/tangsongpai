@@ -245,6 +245,17 @@ export function evaluateStoryPrologueFrame(tSec: number): StoryPrologueFrame {
 }
 
 let activePrologueDispose: (() => void) | undefined;
+let activePrologueVisible = false;
+
+export function isStoryPrologueActive(): boolean {
+  return activePrologueVisible;
+}
+
+export function stopActivePrologue(): void {
+  activePrologueDispose?.();
+  activePrologueDispose = undefined;
+  activePrologueVisible = false;
+}
 
 export function hasSeenPrologueInSession(storage?: Pick<Storage, 'getItem'>): boolean {
   try {
@@ -274,20 +285,21 @@ export function resetPrologueSessionForTests(storage?: Pick<Storage, 'removeItem
 }
 
 /**
- * Determine whether entering a new game / novice tutorial should automatically play
- * the 26-second Story & Era Prologue first.
+ * Determine whether entering the game should automatically show the opening Story & Era Prologue gate.
  */
 export function shouldAutoPlayStoryPrologue(
   reducedMotion: boolean,
   search = typeof location !== 'undefined' ? location.search : '',
   mode = import.meta.env.MODE,
   storage?: Pick<Storage, 'getItem'>,
+  isWebdriver = typeof navigator !== 'undefined' && Boolean(navigator.webdriver),
 ): boolean {
   const params = new URLSearchParams(search);
   if (params.get('prologue') === '0' || params.has('quick')) return false;
   if (params.get('prologue') === '1') return true;
   if (reducedMotion) return false;
   if (mode === 'e2e' && params.get('harness') === '1') return false;
+  if (isWebdriver) return false;
   return !hasSeenPrologueInSession(storage);
 }
 
@@ -296,11 +308,30 @@ export interface PlayStoryPrologueOptions {
   reducedMotion?: boolean;
   /** Explicit replay (e.g. from menu/cover button) shows a serene static scroll even under reducedMotion. */
   explicitReplay?: boolean;
+  /** Require one ceremonial click before starting audio, requesting fullscreen, and rolling Act I. */
+  requireInteraction?: boolean;
   /** Optional custom duration override for fast tests. */
   durationSec?: number;
+  /** Optional frozen timestamp preview (seconds) for visual QA. */
+  holdTimeSec?: number;
 }
 
 export type StoryPrologueOutcome = 'completed' | 'skipped';
+
+function requestFullscreenSafe(): void {
+  if (typeof document === 'undefined' || document.fullscreenElement) return;
+  try {
+    const el = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    const res = el.requestFullscreen?.() ?? el.webkitRequestFullscreen?.();
+    if (res && typeof (res as Promise<void>).catch === 'function') {
+      void (res as Promise<void>).catch(() => {});
+    }
+  } catch {
+    /* Fullscreen is optional in constrained contexts or automated browsers. */
+  }
+}
 
 function createClosedCanvasHost(): {host: HTMLDivElement; canvas: HTMLCanvasElement} {
   const host = document.createElement('div');
@@ -331,21 +362,24 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
   activePrologueDispose?.();
   activePrologueDispose = undefined;
 
-  markPrologueSeenInSession();
+  const isHoldPreview = typeof options.holdTimeSec === 'number';
+  if (!isHoldPreview) {
+    markPrologueSeenInSession();
+  }
 
   // Keep P1 thumbnail atlases & P2 CacheStorage prewarmer running during the entire prologue window!
-  if (options.game) {
+  if (options.game && !isHoldPreview) {
     void ensureThumbnailAtlases(options.game);
     startAssetPrewarmer(options.game);
   }
 
   const reduced = Boolean(options.reducedMotion);
-  if (reduced && !options.explicitReplay) {
+  if (reduced && !options.explicitReplay && !isHoldPreview) {
     return Promise.resolve('skipped');
   }
 
   // Serene zero-motion static calligraphy scroll when explicitly replayed under reducedMotion
-  if (reduced && options.explicitReplay) {
+  if (reduced && options.explicitReplay && !isHoldPreview) {
     return new Promise<StoryPrologueOutcome>(resolve => {
       const root = document.createElement('div');
       root.className = 'story-prologue is-visible is-static';
@@ -369,6 +403,7 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
       card.append(title, p1, p2, p3, btn);
       root.append(card);
       document.body.append(root);
+      activePrologueVisible = true;
       btn.focus({preventScroll: true});
 
       let done = false;
@@ -378,6 +413,7 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
         window.removeEventListener('keydown', onKey, true);
         root.remove();
         if (activePrologueDispose === cancel) activePrologueDispose = undefined;
+        activePrologueVisible = false;
         resolve(outcome);
       };
       const onKey = (e: KeyboardEvent) => {
@@ -400,18 +436,23 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
   return new Promise<StoryPrologueOutcome>(resolve => {
     const durationSec = Math.max(2.0, options.durationSec ?? STORY_PROLOGUE_DURATION_SEC);
     const timeRatio = STORY_PROLOGUE_DURATION_SEC / durationSec;
+    let awaitingStart = !isHoldPreview && Boolean(options.requireInteraction);
 
-    // Isolate game BGM cleanly and launch zero-asset 48 kHz procedural soundstage
+    // Isolate game BGM cleanly; start procedural soundstage immediately or on ceremonial click
     const appAudio = AudioEngine.shared;
-    const prologueGain = appAudio.getPrologueGain();
-    appAudio.setPrologueIsolated(true);
     const soundstage = new PrologueAudio();
-    soundstage.start(prologueGain);
+    if (!isHoldPreview) {
+      appAudio.setPrologueIsolated(true);
+      if (!awaitingStart) {
+        soundstage.start(appAudio.getPrologueGain());
+      }
+    }
 
     // Mount DOM shell + closed-shadow WebGL2 canvas
     const root = document.createElement('div');
     root.className = 'story-prologue';
     root.dataset.inkMode = 'dark';
+    root.dataset.stage = awaitingStart ? 'gate' : 'playing';
     root.setAttribute('role', 'region');
     root.setAttribute('aria-label', '唐宋牌开场序幕');
 
@@ -506,14 +547,89 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
 
     overlay.append(topBar, stageEl, bottomBar);
     root.append(canvasHost, overlay, progressTrack);
+
+    let gateEl: HTMLDivElement | undefined;
+    let gateEnterBtn: HTMLButtonElement | undefined;
+    let gateSkipBtn: HTMLButtonElement | undefined;
+    let gateRemoveTimer: ReturnType<typeof setTimeout> | undefined;
+
+    if (awaitingStart) {
+      const gate = document.createElement('div');
+      gate.className = 'story-prologue-gate';
+      const gateCard = document.createElement('div');
+      gateCard.className = 'story-prologue-gate-card';
+
+      const gateEyebrow = document.createElement('span');
+      gateEyebrow.className = 'story-prologue-gate-eyebrow';
+      gateEyebrow.textContent = '唐宋六百年 · 山河序幕';
+
+      const gateHead = document.createElement('div');
+      gateHead.className = 'story-prologue-gate-head';
+      const gateTitle = document.createElement('h1');
+      gateTitle.className = 'story-prologue-gate-title';
+      gateTitle.textContent = '唐宋牌';
+      const gateSeal = document.createElement('span');
+      gateSeal.className = 'story-prologue-gate-seal';
+      gateSeal.setAttribute('aria-hidden', 'true');
+      gateSeal.textContent = '开卷';
+      gateHead.append(gateTitle, gateSeal);
+
+      const gateLead = document.createElement('p');
+      gateLead.className = 'story-prologue-gate-lead';
+      gateLead.textContent = '三百年大唐，三百年两宋';
+
+      const enterBtn = document.createElement('button');
+      enterBtn.type = 'button';
+      enterBtn.className = 'story-prologue-enter';
+      enterBtn.dataset.ui = 'prologue/enter';
+      enterBtn.setAttribute('aria-label', '点击启卷，自动全屏并开启山河序幕与原声');
+      const enterRing = document.createElement('span');
+      enterRing.className = 'story-prologue-enter-ring';
+      enterRing.setAttribute('aria-hidden', 'true');
+      const enterStamp = document.createElement('span');
+      enterStamp.className = 'story-prologue-enter-stamp';
+      enterStamp.setAttribute('aria-hidden', 'true');
+      enterStamp.textContent = '印';
+      const enterLabel = document.createElement('span');
+      enterLabel.className = 'story-prologue-enter-label';
+      enterLabel.textContent = '启卷 · 踏入山河';
+      enterBtn.append(enterRing, enterStamp, enterLabel);
+
+      const gateNote = document.createElement('p');
+      gateNote.className = 'story-prologue-gate-note';
+      gateNote.textContent = '轻触启卷 · 自动全屏并唤醒山河原声';
+
+      const gateSkip = document.createElement('button');
+      gateSkip.type = 'button';
+      gateSkip.className = 'story-prologue-gate-skip';
+      gateSkip.dataset.ui = 'prologue/skip';
+      gateSkip.textContent = '暂不观卷，直接入局';
+
+      gateCard.append(gateEyebrow, gateHead, gateLead, enterBtn, gateNote, gateSkip);
+      gate.append(gateCard);
+      root.append(gate);
+
+      gateEl = gate;
+      gateEnterBtn = enterBtn;
+      gateSkipBtn = gateSkip;
+    }
+
     document.body.append(root);
-    requestAnimationFrame(() => root.classList.add('is-visible'));
+    activePrologueVisible = true;
+    if (gateEnterBtn && !isHoldPreview) {
+      requestAnimationFrame(() => gateEnterBtn?.focus({preventScroll: true}));
+    }
+    if (isHoldPreview) {
+      root.classList.add('is-visible');
+    } else {
+      requestAnimationFrame(() => root.classList.add('is-visible'));
+    }
 
     let finished = false;
     let rafId = 0;
     let lastNow = performance.now();
     let elapsedWall = 0;
-    let canonicalT = 0;
+    let canonicalT = isHoldPreview ? Math.max(0, Math.min(STORY_PROLOGUE_DURATION_SEC, options.holdTimeSec!)) : 0;
 
     // Co-Breathing gaze/pointer/hold & multi-ripple interaction state
     let ptrX = 0.5;
@@ -541,16 +657,52 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
       root.classList.remove('is-idle');
       clearTimeout(idleTimer);
       idleTimer = setTimeout(() => {
-        if (!finished) root.classList.add('is-idle');
+        if (!finished && !isHoldPreview) root.classList.add('is-idle');
       }, 2200);
     };
     resetIdle();
+
+    const beginPrologue = (clientX?: number, clientY?: number) => {
+      if (!awaitingStart || finished) return;
+      awaitingStart = false;
+      root.dataset.stage = 'playing';
+
+      requestFullscreenSafe();
+      void appAudio.unlock().catch(() => {});
+
+      if (!isHoldPreview) {
+        soundstage.start(appAudio.getPrologueGain());
+        soundstage.playEnterCeremony();
+      }
+
+      const vw = Math.max(1, window.innerWidth);
+      const vh = Math.max(1, window.innerHeight);
+      clickU = typeof clientX === 'number' ? Math.max(0, Math.min(1, clientX / vw)) : 0.5;
+      clickV = typeof clientY === 'number' ? Math.max(0, Math.min(1, clientY / vh)) : 0.54;
+      clickPulse = 1.0;
+      if (ripples.length >= 3) ripples.shift();
+      ripples.push({u: clickU, v: clickV, age: 0});
+
+      if (gateEl) {
+        gateEl.classList.add('is-entering');
+        const g = gateEl;
+        gateRemoveTimer = setTimeout(() => {
+          gateRemoveTimer = undefined;
+          g.remove();
+        }, 440);
+      }
+
+      canonicalT = 0;
+      elapsedWall = 0;
+      lastNow = performance.now();
+    };
 
     const finish = (outcome: StoryPrologueOutcome) => {
       if (finished) return;
       finished = true;
       cancelAnimationFrame(rafId);
       clearTimeout(idleTimer);
+      clearTimeout(gateRemoveTimer);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onKeyDown, true);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -559,17 +711,20 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
       if (activePrologueDispose === cancelImmediate) activePrologueDispose = undefined;
+      activePrologueVisible = false;
 
-      soundstage.handoff(outcome === 'skipped' ? 0.35 : 0.9);
-      // Explicit replay crossfades immediately back into the current scene's BGM;
-      // new-game / tutorial entry waits until fade-out finishes so menu BGM never flashes before table BGM.
-      if (options.explicitReplay) appAudio.setPrologueIsolated(false);
+      if (!isHoldPreview) {
+        soundstage.handoff(outcome === 'skipped' ? 0.35 : 0.9);
+        // Explicit replay crossfades immediately back into the current scene's BGM;
+        // new-game / tutorial entry waits until fade-out finishes so menu BGM never flashes before table BGM.
+        if (options.explicitReplay) appAudio.setPrologueIsolated(false);
+      }
 
       root.classList.add('is-closing');
       setTimeout(() => {
         renderer.dispose();
         root.remove();
-        if (!options.explicitReplay) appAudio.setPrologueIsolated(false);
+        if (!isHoldPreview && !options.explicitReplay) appAudio.setPrologueIsolated(false);
         resolve(outcome);
       }, outcome === 'skipped' ? 240 : 340);
     };
@@ -579,6 +734,7 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
       finished = true;
       cancelAnimationFrame(rafId);
       clearTimeout(idleTimer);
+      clearTimeout(gateRemoveTimer);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onKeyDown, true);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -586,8 +742,10 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
       root.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
+      if (activePrologueDispose === cancelImmediate) activePrologueDispose = undefined;
+      activePrologueVisible = false;
       soundstage.disposeImmediate();
-      appAudio.setPrologueIsolated(false);
+      if (!isHoldPreview) appAudio.setPrologueIsolated(false);
       renderer.dispose();
       root.remove();
       resolve('skipped');
@@ -600,6 +758,38 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
       if (!document.hidden) lastNow = performance.now();
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      if (awaitingStart) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          finish('skipped');
+          return;
+        }
+        if (event.key === 'Tab') {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (document.activeElement === gateEnterBtn && gateSkipBtn) {
+            gateSkipBtn.focus({preventScroll: true});
+          } else {
+            gateEnterBtn?.focus({preventScroll: true});
+          }
+          return;
+        }
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (document.activeElement === gateSkipBtn) {
+            finish('skipped');
+          } else {
+            beginPrologue();
+          }
+          return;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      soundstage.resumeIfNeeded();
       // Trap all keyboard events while prologue is mounted so Phaser/TitleScene shortcuts never bleed through.
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -631,6 +821,8 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
     };
     const onPointerDown = (event: PointerEvent) => {
       resetIdle();
+      if (awaitingStart) return;
+      soundstage.resumeIfNeeded();
       if (event.target instanceof Element && event.target.closest('button')) return;
       pointerDown = true;
       pointerDownAt = performance.now();
@@ -651,6 +843,21 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
       holding = false;
     };
 
+    if (gateEnterBtn) {
+      gateEnterBtn.onclick = event => {
+        event.stopPropagation();
+        const rect = gateEnterBtn?.getBoundingClientRect();
+        const cx = event.clientX || (rect ? rect.left + rect.width * 0.5 : window.innerWidth * 0.5);
+        const cy = event.clientY || (rect ? rect.top + rect.height * 0.5 : window.innerHeight * 0.5);
+        beginPrologue(cx, cy);
+      };
+    }
+    if (gateSkipBtn) {
+      gateSkipBtn.onclick = event => {
+        event.stopPropagation();
+        finish('skipped');
+      };
+    }
     skipBtn.onclick = event => {
       event.stopPropagation();
       finish('skipped');
@@ -740,6 +947,29 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
       lastNow = now;
 
       if (!document.hidden) {
+        if (awaitingStart) {
+          elapsedWall += stepDt;
+          const mr = 1 - Math.exp(-5 * dampDt);
+          ptrX += (targetPtrX - ptrX) * mr;
+          ptrY += (targetPtrY - ptrY) * mr;
+          renderer.render(
+            {
+              t: 0.08,
+              realTime: elapsedWall,
+              ptrX,
+              ptrY,
+              clickU: 0.5,
+              clickV: 0.5,
+              clickPulse: 0,
+              holdWeight: 0,
+              ripples,
+            },
+            now,
+          );
+          rafId = requestAnimationFrame(tick);
+          return;
+        }
+
         holding = pointerDown && now - pointerDownAt > 220;
         const holdTarget = holding ? 1 : 0;
         holdWeight += (holdTarget - holdWeight) * (1 - Math.exp(-7 * dampDt));
@@ -789,12 +1019,17 @@ export function playStoryPrologue(options: PlayStoryPrologueOptions = {}): Promi
     };
 
     // Paint frame 0 immediately so there is zero flash of empty black
-    const initialFrame = evaluateStoryPrologueFrame(0);
+    const initialFrame = evaluateStoryPrologueFrame(canonicalT);
     applyDom(initialFrame);
     renderer.render(
-      {t: 0, realTime: 0, ptrX: 0.5, ptrY: 0.5, clickU: 0.5, clickV: 0.5, clickPulse: 0, holdWeight: 0, ripples: []},
+      {t: canonicalT, realTime: canonicalT, ptrX: 0.5, ptrY: 0.5, clickU: 0.5, clickV: 0.5, clickPulse: 0, holdWeight: 0, ripples: []},
       lastNow,
     );
+    if (isHoldPreview) {
+      activePrologueVisible = false;
+      resolve('completed');
+      return;
+    }
     rafId = requestAnimationFrame(tick);
   });
 }

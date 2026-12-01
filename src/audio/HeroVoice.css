@@ -1,0 +1,83 @@
+/* 英雄国风台词战吼浮标（选将 / 锁定 / 绝技高光 / 过关触发，非交互零遮挡、无昂贵模糊层） */
+.tsp-voice-caption {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translate3d(-50%, 0, 0);
+  z-index: 9500;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(88vw, 460px);
+  padding: 6px 15px 6px 12px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(16, 12, 10, 0.94), rgba(26, 20, 15, 0.9));
+  border: 1px solid rgba(235, 192, 112, 0.48);
+  border-left: 3px solid var(--tsp-voice-color, #e6bc58);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 12px rgba(235, 192, 112, 0.16);
+  color: #fff6e0;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  animation: tsp-voice-pop 2.8s cubic-bezier(0.18, 0.84, 0.28, 1) both;
+}
+
+.tsp-voice-caption__ico {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--tsp-voice-color, #f0c868);
+}
+
+.tsp-voice-caption__hero {
+  flex-shrink: 0;
+  font: 700 12.5px/1.2 "Tangsongpai XiaoWei", "STSong", "Noto Serif CJK SC", serif;
+  color: var(--tsp-voice-color, #f2cc72);
+  letter-spacing: 0.05em;
+}
+
+.tsp-voice-caption__line {
+  font: 500 13px/1.25 "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  color: #fdf4de;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+@keyframes tsp-voice-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -8px, 0) scale(0.96);
+  }
+  8% {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+  86% {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -6px, 0) scale(0.98);
+  }
+}
+
+@media (max-width: 720px) {
+  .tsp-voice-caption {
+    top: calc(max(10px, env(safe-area-inset-top)) + 48px);
+    max-width: min(92vw, 350px);
+    padding: 5px 12px 5px 10px;
+    gap: 6px;
+  }
+  .tsp-voice-caption__hero,
+  .tsp-voice-caption__line {
+    font-size: 11.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tsp-voice-caption {
+    animation: none;
+  }
+}

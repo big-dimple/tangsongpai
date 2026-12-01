@@ -1714,6 +1714,31 @@ export class PrologueAudio {
     );
   }
 
+  resumeIfNeeded(): void {
+    const ctx = this.ctx;
+    if (ctx && ctx.state === 'suspended' && !this.disposed) {
+      void ctx.resume().catch(() => {});
+    }
+  }
+
+  /** Ceremonial ink-and-drum strike when clicking "启卷 · 踏入山河" on the opening gate. */
+  playEnterCeremony(): void {
+    this.resumeIfNeeded();
+    const ctx = this.ctx;
+    if (!ctx || this.disposed || this.baseGain <= 0.001) return;
+    const trigger = () => {
+      if (!this.ctx || this.disposed) return;
+      this.playHit('slam', {g: 0.44, rate: 0.82, bus: 'mid'});
+      this.playHit('whoosh', {g: 0.34, rate: 0.9, bus: 'wet'});
+      this.playNote('pluck', H(2), {g: 0.28, pan: 0, bus: 'wet'});
+    };
+    if (ctx.state === 'running') {
+      trigger();
+    } else {
+      void ctx.resume().then(() => trigger()).catch(() => {});
+    }
+  }
+
   playInteractivePluck(uX: number, _tSec?: number): void {
     const ctx = this.ctx;
     if (!ctx || this.disposed || ctx.state !== 'running' || this.baseGain <= 0.001) return;

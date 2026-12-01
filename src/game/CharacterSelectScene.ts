@@ -14,6 +14,7 @@ import {BUILD_FOCUS,chooseBuildFocus,type BuildFocus} from './BuildJourney';
 import {deferOpeningIntent} from './HeroOpeningIntent';
 import Phaser from 'phaser';
 import {AudioEngine} from '../audio/AudioEngine';
+import {heroVoice} from '../audio/HeroVoice';
 import {CHARACTERS,getCharacter,type CharacterId} from './characters';
 import {addAvatar,selectionPortraitKey,portraitKey,avatarKey} from './portraits';
 import {startRun} from './runAdapter';
@@ -103,7 +104,7 @@ export class CharacterSelectScene extends Phaser.Scene {
       else if(this.step==='hero'&&/^[1-6]$/.test(event.key)){event.preventDefault();this.select(CHARACTERS[Number(event.key)-1].id);}
     };
     window.addEventListener('keydown',keydown);this.events.once('shutdown',()=>window.removeEventListener('keydown',keydown));
-    this.events.once('shutdown',()=>{this.confirming=false;this.heroBurstDispose?.();this.heroBurstDispose=undefined;settle();window.removeEventListener('blur',settle);window.removeEventListener('tangsongpai-presentation',settle);document.removeEventListener('visibilitychange',hide);unsubscribe();this.lifecycle++;this.dialog.close();this.modeDialog.close();});this.render();
+    this.events.once('shutdown',()=>{this.confirming=false;heroVoice.stop();this.heroBurstDispose?.();this.heroBurstDispose=undefined;settle();window.removeEventListener('blur',settle);window.removeEventListener('tangsongpai-presentation',settle);document.removeEventListener('visibilitychange',hide);unsubscribe();this.lifecycle++;this.dialog.close();this.modeDialog.close();});this.render();
   }
   private render():void {
     this.entryArt=undefined;
@@ -273,6 +274,8 @@ export class CharacterSelectScene extends Phaser.Scene {
     if(this.modeConfig.mode==='tutorial'&&id!=='erxiang'){this.notice=heroText('教程固定二响；跳过教程后可自由选角。');this.audio.invalid();this.render();return;}
     const changed=this.selectedId!==id;
     this.selectedId=id;this.notice='';this.animateChoice=changed;this.audio.select();this.render();
+    heroVoice.preloadHero(id);
+    heroVoice.speak(id,'select',{forceLock:changed});
     if(changed){
       this.heroBurstDispose?.();
       // Rapid browsing (arrow keys / quick taps) keeps the visuals but drops the extra cue.
@@ -305,9 +308,9 @@ export class CharacterSelectScene extends Phaser.Scene {
   private async cancelChoice():Promise<void> {
     if(this.choosing)return;
     if(this.step==='route'){this.step='hero';this.notice='';this.audio.cancel();this.render();return;}
-    if(this.modeConfig.mode==='tutorial'){this.modeConfig=DEFAULT_MODE_SELECTION;this.selectedId=undefined;this.seed=undefined;this.notice='已跳过教程，可自由选择角色。';this.audio.cancel();this.render();return;}
-    if(this.selectedId){this.selectedId=undefined;this.selectedRoute=undefined;this.notice='已取消选择，进度没有改变。';this.audio.cancel();this.render();return;}
-    const existing=gameSession().run;if(!existing){this.audio.cancel();this.scene.start('title');return;}
+    if(this.modeConfig.mode==='tutorial'){this.modeConfig=DEFAULT_MODE_SELECTION;this.selectedId=undefined;this.seed=undefined;this.notice='已跳过教程，可自由选择角色。';heroVoice.stop();this.audio.cancel();this.render();return;}
+    if(this.selectedId){this.selectedId=undefined;this.selectedRoute=undefined;this.notice='已取消选择，进度没有改变。';heroVoice.stop();this.audio.cancel();this.render();return;}
+    const existing=gameSession().run;if(!existing){heroVoice.stop();this.audio.cancel();this.scene.start('title');return;}
     if(existing.status!=='readonly'&&!await existing.flush()){this.notice='本局未保存，请从菜单重试保存或导出。';this.render();return;}
     this.audio.cancel();routeSavedRun(this.game);
   }
@@ -330,7 +333,7 @@ export class CharacterSelectScene extends Phaser.Scene {
       else if(!controller&&session.pendingRun&&session.pendingRun.state.seed===seed&&session.pendingRun.state.characterId===id)deferOpeningIntent(session,session.pendingRun,focus);
       if(lifecycle!==this.lifecycle||!this.scene.isActive())return false;
       if(!controller||controller.status!=='idle'||session.run!==controller){this.notice=session.notice||'新局尚未保存，请从菜单重试保存。';this.audio.invalid();return false;}
-      this.dialog.close();this.confirming=true;this.render();await this.entryParticles?.confirm();
+      this.dialog.close();this.confirming=true;heroVoice.speak(id,'ult',{forceLock:true});this.render();await this.entryParticles?.confirm();
       if(lifecycle!==this.lifecycle||!this.scene.isActive())return false;
       this.audio.titleConfirm();
       showOpeningRuleBriefing(this.dialog,controller.state,()=>{

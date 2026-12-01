@@ -25,6 +25,7 @@ import {playSushiDiscardExit} from './SushiDiscardExit';
 import {discardMotion} from './DiscardMotion';
 import {carriedToolAtEntry,carriedToolAtHand,type ToolCarryIntent} from './ToolCarryIntent';
 import {heroText} from './HeroIdentity';
+import {heroVoice} from '../audio/HeroVoice';
 import {GAME_NAME} from './Brand';
 import {formatScoreReview} from './ScoreReview';
 import {opponentChoices,opponentCuePlan,opponentSavedStatus,remainingScoreEvents} from './OpponentFacts';
@@ -489,7 +490,7 @@ export class GameScene extends Phaser.Scene {
       this.candidates.dispose();this.aiCandidates.dispose();this.aiCursor=undefined;this.candidateGhost=undefined;this.candidateUndo=undefined;this.handInput?.destroy();this.handInput=undefined;this.assistIds=[];this.assistGestureStart=undefined;this.controlsLive=false;this.stopScoreFire();
       if(this.registry.get('runMenuActions')===this.menuActions)this.registry.remove('runMenuActions');
       this.menuActions=undefined;
-      this.hapticLife?.abort();this.scoreHaptic?.scope.cancel();this.placementHaptic?.cancel();this.lifecycle++;this.intent++;this.effects.clear();this.audio.cancelPresentation();this.tweens.killAll();this.time.removeAllEvents();this.jokerViews.clear();this.settledCards.clear();this.cardViews=[];this.selectedIds.clear();this.assistIds=[];this.assistPage=0;this.assistGestureStart=undefined;this.hoveredCardId=undefined;this.hoveredJokerId=undefined;this.jokerHoverPreview=undefined;this.previewCards=undefined;this.presentation=undefined;this.playAuraPulse=undefined;this.playing=false;this.rollingHeat=false;this.dialog.close();
+      this.hapticLife?.abort();this.scoreHaptic?.scope.cancel();this.placementHaptic?.cancel();this.lifecycle++;this.intent++;this.effects.clear();this.audio.cancelPresentation();heroVoice.stop();this.tweens.killAll();this.time.removeAllEvents();this.jokerViews.clear();this.settledCards.clear();this.cardViews=[];this.selectedIds.clear();this.assistIds=[];this.assistPage=0;this.assistGestureStart=undefined;this.hoveredCardId=undefined;this.hoveredJokerId=undefined;this.jokerHoverPreview=undefined;this.previewCards=undefined;this.presentation=undefined;this.playAuraPulse=undefined;this.playing=false;this.rollingHeat=false;this.dialog.close();
       window.removeEventListener('keydown',this.keyboard);
       window.removeEventListener('tangsongpai-presentation',settings);
     });
@@ -2831,7 +2832,9 @@ export class GameScene extends Phaser.Scene {
     const viewport=cssViewport(this),l=this.view.layout,stage=mountHeroClimax(this,this.view.root,{x:0,y:0,...viewport},key,value,this.reducedMotion,{eyes:localHeroEyeSlot(l,toolInventoryPlayedArea(l),this.jokerViews.size)});
     if(!stage)return ()=>{};
     this.heroClimax=stage;let cleaned=false;const cleanup:KeyCueCleanup=()=>{if(cleaned)return;cleaned=true;context.signal.removeEventListener('abort',cleanup);if(this.heroClimax===stage)this.heroClimax=undefined;stage.dispose();};
-    cleanup.hero=true;cleanup.strike=stage.strike;cleanup.release=stage.release;context.signal.addEventListener('abort',cleanup,{once:true});return cleanup;
+    cleanup.hero=true;cleanup.strike=stage.strike;cleanup.release=stage.release;context.signal.addEventListener('abort',cleanup,{once:true});
+    if(key.heroId===this.run.characterId&&(key.kind==='payoff'||key.kind==='burst')&&!presentation.replay){heroVoice.speak(this.run.characterId,'ult');}
+    return cleanup;
   }
 
   private async showScoreEvent(event:ScoreEvent,index:number,beat:ScoreBeat,context:EffectContext,key?:JokerKeyHighlight,number?:NumberImpact):Promise<void> {
@@ -3308,7 +3311,7 @@ export class GameScene extends Phaser.Scene {
     if (cleared) {
       this.resultText.setText(`过关 · ${heatText(stageHeat)} 分`);
       // The saved clear is signed inside the existing pause: one seal per stage, no later scene cut.
-      if(cueReward)this.pressStageSeal(completedIndex%3===2);
+      if(cueReward){this.pressStageSeal(completedIndex%3===2);heroVoice.speak(this.run.characterId,'kill');}
     } else {
       this.resultText.setText(
         `未过关 · 还差 ${heatText((BigInt(this.stage.targetHeat)>BigInt(stageHeat)?BigInt(this.stage.targetHeat)-BigInt(stageHeat):0n).toString())} 分`,

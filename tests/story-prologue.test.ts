@@ -110,17 +110,19 @@ describe('StoryPrologue 26-second narrative structure and timeline evaluator', (
     };
 
     expect(hasSeenPrologueInSession(storage)).toBe(false);
-    expect(shouldAutoPlayStoryPrologue(false, '', 'production', storage)).toBe(true);
-    expect(shouldAutoPlayStoryPrologue(true, '', 'production', storage)).toBe(false);
-    expect(shouldAutoPlayStoryPrologue(false, '?prologue=0', 'production', storage)).toBe(false);
-    expect(shouldAutoPlayStoryPrologue(false, '?quick', 'production', storage)).toBe(false);
-    expect(shouldAutoPlayStoryPrologue(false, '?harness=1', 'e2e', storage)).toBe(false);
-    expect(shouldAutoPlayStoryPrologue(false, '?harness=1&prologue=1', 'e2e', storage)).toBe(true);
+    expect(shouldAutoPlayStoryPrologue(false, '', 'production', storage, false)).toBe(true);
+    expect(shouldAutoPlayStoryPrologue(true, '', 'production', storage, false)).toBe(false);
+    expect(shouldAutoPlayStoryPrologue(false, '', 'production', storage, true)).toBe(false);
+    expect(shouldAutoPlayStoryPrologue(false, '?prologue=1', 'production', storage, true)).toBe(true);
+    expect(shouldAutoPlayStoryPrologue(false, '?prologue=0', 'production', storage, false)).toBe(false);
+    expect(shouldAutoPlayStoryPrologue(false, '?quick', 'production', storage, false)).toBe(false);
+    expect(shouldAutoPlayStoryPrologue(false, '?harness=1', 'e2e', storage, false)).toBe(false);
+    expect(shouldAutoPlayStoryPrologue(false, '?harness=1&prologue=1', 'e2e', storage, false)).toBe(true);
 
     markPrologueSeenInSession(storage);
     expect(hasSeenPrologueInSession(storage)).toBe(true);
-    expect(shouldAutoPlayStoryPrologue(false, '', 'production', storage)).toBe(false);
-    expect(shouldAutoPlayStoryPrologue(false, '?prologue=1', 'production', storage)).toBe(true);
+    expect(shouldAutoPlayStoryPrologue(false, '', 'production', storage, false)).toBe(false);
+    expect(shouldAutoPlayStoryPrologue(false, '?prologue=1', 'production', storage, false)).toBe(true);
 
     resetPrologueSessionForTests(storage);
     expect(hasSeenPrologueInSession(storage)).toBe(false);
@@ -419,7 +421,12 @@ describe('PrologueAudio DSP primitives and graceful degradation', () => {
     expect(sources.length).toBe(beforeInteractive + 2);
     nowSec = 26.68;
     audio.playInteractivePluck(0.7);
-    expect(sources.length).toBe(beforeInteractive + 4);
+    expect(beforeInteractive + 4).toBe(sources.length);
+
+    const beforeCeremony = sources.length;
+    audio.resumeIfNeeded();
+    audio.playEnterCeremony();
+    expect(sources.length).toBeGreaterThanOrEqual(beforeCeremony + 3);
 
     audio.handoff(0.2);
     expect(cancelHoldCount).toBeGreaterThan(0);
