@@ -19,7 +19,7 @@ describe('saved hero review follows real rule identity and events',()=>{
   expect(heroSkillTitleForRun(s)).toBe(c.name+' · '+c.passiveName);
   if(p.hero==='laohuan'){expect(t.events.some(e=>e.reasonKey==='laohuan.find')).toBe(true);expect(text).toContain('辛弃疾 · 寻得');}
   else{const event=t.events.find(e=>e.sourceType==='character')!;expect(text).toContain(heroSkillTitleForRun(s));expect(savedSkillName(s,t,event)).toBe(c.passiveName);}
-  if(p.hero==='amo'){expect(text).toContain('苏轼 · 贬谪');expect(text).not.toContain('余音袅袅');expect(text).toContain('本次得分 ×3');expect(text).toContain('贬谪：78 ×3 = 234');expect(review.diagnostics).toContain('贬谪前整数得分 78 ×3 = 234');}
+  if(p.hero==='amo'){expect(text).toContain('苏轼 · 贬谪');expect(text).not.toContain('余音袅袅');expect(text).toContain('本次得分 ×2');expect(text).toContain('贬谪：'+t.amoExile!.beforeScore+' ×2 = '+t.amoExile!.afterScore);expect(review.diagnostics).toContain('贬谪前整数得分 '+t.amoExile!.beforeScore+' ×2 = '+t.amoExile!.afterScore);}
   expect([c.detailRules,c.passiveDescription,heroSkillGuide(p.skillBefore).risk].join('\n')).not.toMatch(/保存成功|成功保存|提交保存|同一事务|角色时点/);
   expect(JSON.stringify(s)).toBe(before);for(const event of t.events)expect(review.diagnostics).toContain(JSON.stringify(event));
  });
@@ -31,9 +31,9 @@ function routeScore(hand:PlayingCard[],selectedIds:string[],counts:{clears:numbe
  const s=createRun({seed:'review-route',runId:'review-route',characterId:'xiemu',rulesVersion:'r2',r2Identity:newRunIdentity('xiemu','flush'),openingRoute:'flush'});
  const t=scoreR2Hand({rulesVersion:'r2',runId:s.runId,rootId:s.runId+'/hand',hand,selectedIds,disabledIds:[],jokers:[],definitions:r2JokerDefinitionsFor(s),handLevels:{},playIndex:1,handsBeforePlay:4,previousHandType:null,wager:false,rng:s.rng.rule,...r2ScoreContext(s,hand,selectedIds),routeGrowth:counts});return {s,t,review:formatScoreReview(s,t)};
 }
-it('opening flush route still permits an actual pair family; a normal flush never reads group history',()=>{
+it('opening flush route still permits an actual pair family; balatro-math fixes route factor at ×1 while legacy keeps route growth',()=>{
  const pair:PlayingCard[]=[{id:'a',rank:7,suit:'hearts'},{id:'b',rank:7,suit:'clubs'}],a=routeScore(pair,['a','b'],{clears:5,G:5,S:0,F:0}),event=a.t.events.find(e=>e.operation==='route-factor')!;
- expect(event.routeFamily).toBe('G');expect(visible(a.review)).toContain('过关加成');expect(visible(a.review)).toContain('对子、三条等牌型');expect(visible(a.review)).toContain('与开局所选路线无关');
+ expect(event.routeFamily).toBe('G');expect(event.value).toEqual({n:'1',d:'1'});expect(a.review.diagnostics).toContain('route-growth.G.factor');
  const flush:PlayingCard[]=[2,5,8,11,13].map((rank,i)=>({id:String(i),rank:rank as PlayingCard['rank'],suit:'hearts'})),b=routeScore(flush,flush.map(c=>c.id),{clears:5,G:5,S:0,F:0});expect(b.t.events.filter(e=>e.operation==='route-factor').map(e=>e.routeFamily)).toEqual(['F']);
  expect(b.review.cards.some(c=>c.title==='过关加成 · 本手计分')).toBe(false);expect(b.review.diagnostics).toContain('route-growth.F.factor');
 });

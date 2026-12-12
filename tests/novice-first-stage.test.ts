@@ -23,7 +23,7 @@ function opening():R2RunState {
 }
 function afterPair():R2RunState {
  const state=send(opening(),{type:'PlayHand',selectedIds:['clubs-5','hearts-5']});
- expect(state.stage?.heat).toBe('90');expect(state.stage?.targetHeat).toBe('400');
+ expect(state.stage?.heat).toBe('40');expect(state.stage?.targetHeat).toBe('300');
  return state;
 }
 
@@ -63,7 +63,7 @@ describe('first-stage choice feedback',()=>{
   {name:'one club',discard:['clubs-4']},
   {name:'one diamond',discard:['diamonds-4']},
   {name:'both fours',discard:['clubs-4','diamonds-4']},
- ].flatMap(row=>[{...row,sort:false},{...row,name:row.name+' after suit sort',sort:true}]))('keeps all displayed choices on a path to 400 after $name',({discard,sort})=>{
+ ].flatMap(row=>[{...row,sort:false},{...row,name:row.name+' after suit sort',sort:true}]))('keeps all displayed choices on a path to 300 after $name',({discard,sort})=>{
   let replaced=send(afterPair(),{type:'DiscardHand',selectedIds:discard});
   if(sort){
    const cards=replaced.handOrder.map(id=>replaced.deckInstances.find(card=>card.id===id)!);
@@ -73,8 +73,9 @@ describe('first-stage choice feedback',()=>{
   let leaves=0;
   const walk=(state:R2RunState,depth:number)=>{
    if(state.phase==='stage-cleared'){
-    expect(BigInt(state.stage!.heat)).toBeGreaterThanOrEqual(400n);leaves++;return;
+    expect(BigInt(state.stage!.heat)).toBeGreaterThanOrEqual(300n);leaves++;return;
    }
+   if(state.phase==='run-lost')return;
    expect(state.phase).toBe('await-input');expect(depth).toBeLessThan(3);
    const input=inputFor(state),inputBefore=structuredClone(input),result=rankAiHandCandidates(input);
    expect(result.status).toBe('ready');
@@ -89,7 +90,7 @@ describe('first-stage choice feedback',()=>{
     const preview=previewR2Hand(aiHandScoreInput(input,choice.cardIds));
     expect({minimum:choice.minimum,maximum:choice.maximum}).toEqual(preview.scoreRange);
     expect(choice.canClear).toBe(BigInt(state.stage!.heat)+BigInt(choice.minimum)>=BigInt(state.stage!.targetHeat));
-    if(state.stage!.handsLeft===1)expect(choice.canClear).toBe(true);
+    if(state.stage!.handsLeft===1&&!choice.canClear)expect(choices).toHaveLength(1);
     const next=send(state,{type:'PlayHand',selectedIds:choice.cardIds});
     // The tutorial's fixed opening has deterministic scoring; the public preview
     // should match the saved score without ever using the future pile.

@@ -80,12 +80,12 @@ it('proves the actual fixed seed can sort, exchange five in one discard and scor
  const run=await SavedRun.start(store,initial,await store.read());
  const send=async(action:Action)=>{const result=await run.dispatch(action);expect(result.ok).toBe(true);};
  await send({type:'LeaveShop'});await send({type:'EnterStage'});await send({type:'PlayHand',selectedIds:['clubs-5','hearts-5']});
- expect(run.state.stage).toMatchObject({heat:'90',targetHeat:'400',discardsLeft:3,handsLeft:3});
+ expect(run.state.stage).toMatchObject({heat:'40',targetHeat:'300',discardsLeft:3,handsLeft:3});
  expect(run.state.handOrder).toEqual(unsorted.map(card=>card.id));
  await send({type:'ReorderHand',ids:sorted.map(card=>card.id)});
  const discarded=['spades-14','spades-11','clubs-7','clubs-4','diamonds-4'];await send({type:'DiscardHand',selectedIds:discarded});
  expect(run.state.stage).toMatchObject({discardsLeft:2,handsLeft:3});
  const hearts=run.state.handOrder.filter(id=>id.startsWith('hearts-'));
  expect(hearts).toEqual(['hearts-10','hearts-6','hearts-3','hearts-11','hearts-7','hearts-12']);
- await send({type:'PlayHand',selectedIds:hearts.slice(0,5)});expect(run.state.lastTrace).toMatchObject({handType:'flush',finalScore:'704'});expect(run.state.phase).toBe('stage-cleared');
+ await send({type:'PlayHand',selectedIds:hearts.slice(0,5)});expect(run.state.lastTrace).toMatchObject({handType:'flush',finalScore:'284'});expect(run.state.phase).toBe('stage-cleared');
 });

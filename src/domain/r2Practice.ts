@@ -1,10 +1,11 @@
 import {R2_HAND_TYPES,type R2HandType} from './evaluateR2';
-import {isR2CoreBuild,isR2TightBalance,R2_CORE_BUILD_CONTRACT} from './r2GroupUpgrade';
+import {isR2CoreBuild,isR2TightBalance,isR2BalatroMath,R2_CORE_BUILD_CONTRACT} from './r2GroupUpgrade';
 import {r2PurchasePrice} from './r2Shop';
 import type {R2RunState} from './r2Run';
 
 export function r2PracticeBasePriceFor(level:number,identity?:{contentVersion?:unknown;contentHash?:unknown}):number {
  if(!Number.isSafeInteger(level)||level<1||level>=R2_CORE_BUILD_CONTRACT.practice.maximumLevel)throw Error('invalid-practice-level');
+ if(identity&&isR2BalatroMath(identity))return 5+3*(level-1);
  const p=R2_CORE_BUILD_CONTRACT.practice,step=identity&&isR2TightBalance(identity)?2:p.levelsPerStep;
  return p.basePrice+p.stepPrice*Math.floor((level-1)/step);
 }

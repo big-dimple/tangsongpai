@@ -27,7 +27,8 @@ export function assertGroupTraceExecutions(trace:ScoreTrace,definitions:readonly
  for(const card of active){
   const root=roots.get(card.id);if(!root)fail();
   const source={sourceType:'card' as const,sourceDefinitionId:`rank-${card.rank}`,sourceInstanceId:card.id,targetCardId:card.id},points=suppressed.includes(card.id)?0:card.rank===14?11:Math.min(card.rank,10);
-  const rank=(depth:number)=>expected.push({...source,operation:'add-heat',value:{n:String(trace.erxiangGroup&&targetRank!==undefined&&card.rank===targetRank&&points>0||!trace.erxiangGroup&&depth===0&&trace.erxiangHandoff?.targetId===card.id?0:points),d:'1'},reasonKey:`rank-${card.rank}.add-heat`,visibleCondition:{kind:'always'},retriggerDepth:depth,rootEventId:root!});
+  const transferred=(depth:number)=>trace.erxiangGroup&&targetRank!==undefined&&card.rank===targetRank&&points>0?points:!trace.erxiangGroup&&depth===0&&trace.erxiangHandoff?.targetId===card.id?trace.erxiangHandoff.points:0;
+  const rank=(depth:number)=>expected.push({...source,operation:'add-heat',value:{n:String(points-transferred(depth)),d:'1'},reasonKey:`rank-${card.rank}.add-heat`,visibleCondition:{kind:'always'},retriggerDepth:depth,rootEventId:root!});
   if(suppressed.includes(card.id)){const event=onCard.find(e=>e.targetCardId===card.id&&e.operation==='ordinary-points-suppressed');if(!event||event.rootEventId!==event.eventId)fail();expected.push({sourceType:'rule',sourceDefinitionId:'B02',sourceInstanceId:trace.events[0].sourceInstanceId,targetCardId:card.id,operation:'ordinary-points-suppressed',value:{n:'0',d:'1'},reasonKey:'B02.ordinary-points-suppressed',visibleCondition:{kind:'always'},retriggerDepth:0,rootEventId:event!.eventId});}
   rank(0);let budget=0;
   for(const effect of R2_ENHANCEMENTS.find(d=>d.id===card.enhancement)?.effects??[])if(effect.phase==='onCardScore'&&effect.kind==='retrigger-card'){

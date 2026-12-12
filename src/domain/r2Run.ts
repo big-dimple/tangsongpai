@@ -17,7 +17,7 @@ import {isR2CoreBuild,R2_CORE_BUILD_VERSION,R2_CORE_BUILD_HASH} from './r2GroupU
 import {R2_S04_FINISH_VERSION,R2_S04_FINISH_HASH} from './r2GroupUpgrade';
 import {lockR2ChapterTargets,type R2ChapterTargetPlan} from './r2Chapter';
 import {r2PracticeQuotes} from './r2Practice';
-import {isR2TightBalance} from './r2GroupUpgrade';
+import {isR2TightBalance,isR2BalatroMath} from './r2GroupUpgrade';
 import {R2_BOUNDED_CLEAR_VERSION,R2_BOUNDED_CLEAR_HASH,isR2BoundedClear,R2_ACTIVE_MULT_VERSION,R2_ACTIVE_MULT_HASH,R2_ACTIVE_MULT_CHARACTERS,isR2ActiveMultTiming,R2_TOUYE_CORE_VERSION,R2_TOUYE_CORE_HASH,isR2TouyeNewCore} from './r2GroupUpgrade';
 import {R2_ROUTE_GROWTH_VERSION,R2_ROUTE_GROWTH_HASH,isR2RouteGrowth} from './r2GroupUpgrade';
 import {freshR2RouteHistory,freshR2RouteStage,r2RouteSnapshot,validR2RouteHistory,validR2RouteStage,recordR2RouteHand,settleR2RouteGrowth,R2_ROUTE_FAMILIES,type R2RouteHistory,type R2RouteStage} from './r2RouteGrowth';
@@ -168,7 +168,7 @@ export function r2CreateJoker(definitionId:string,instanceId:string,paidPrice:nu
   const definition=(identity?r2JokerDefinitionsFor(identity):R2_JOKERS).find(definition=>definition.id===definitionId);
   if(!definition||!supportsR2Joker(definition))throw Error('unavailable-joker-definition');
   return {instanceId,definitionId,paidPrice,growth:structuredClone(r2GrowthInitials(definition)),
-    ...(definitionId==='e10'?{counters:{stageClears:0 as const}}:definition.hooks.some(h=>h.operations.some(o=>o.kind==='multiply-coefficient-once'))?{counters:{alternationUsed:false}}:definition.hooks.some(h=>h.operations.some(o=>o.kind==='arm-rescue'))?{counters:{rescueArmed:false}}:{}),...(edition===undefined?{}:{edition})};
+    ...(definitionId==='e10'?{counters:{stageClears:0 as const}}:definition.hooks.some(h=>h.operations.some(o=>o.kind==='multiply-coefficient-once'||o.kind==='add-coefficient-once'))?{counters:{alternationUsed:false}}:definition.hooks.some(h=>h.operations.some(o=>o.kind==='arm-rescue'))?{counters:{rescueArmed:false}}:{}),...(edition===undefined?{}:{edition})};
 }
 
 export function assertR2Invariants(state:R2RunState):void {
@@ -203,7 +203,7 @@ export function assertR2Invariants(state:R2RunState):void {
   check(state.contentVersion!==R2_ASSIST_VERSION||state.characterId==='amo','assist character identity');
   const config=r2RunModeConfig(state);
   check((!isR2ErxiangGroup(state)||state.characterId==='erxiang')&&(!isR2TouyeScaling(state)||state.characterId==='touye')&&(!isR2LaohuanFind(state)||state.characterId==='laohuan'),'hero revision identity');
-  check(isR2CoreBuild(state)?stableHash(state.chapterTargetPlan)===stableHash(lockR2ChapterTargets(state.chapter,state.tourMode,state.difficulty,state.boss,isR2TightBalance(state))):!Object.hasOwn(state,'chapterTargetPlan'),'chapter public target lock');
+  check(isR2CoreBuild(state)?stableHash(state.chapterTargetPlan)===stableHash(lockR2ChapterTargets(state.chapter,state.tourMode,state.difficulty,state.boss,isR2TightBalance(state),isR2BalatroMath(state))):!Object.hasOwn(state,'chapterTargetPlan'),'chapter public target lock');
   check(isR2RouteGrowth(state)?validR2RouteHistory(state.routeGrowth,config.startingStageIndex,state.stageIndex):!Object.hasOwn(state,'routeGrowth'),'route history identity/ledger');
   if(state.stage){
     const route=state.stage.routeGrowth;
@@ -255,7 +255,7 @@ export function assertR2Invariants(state:R2RunState):void {
     }
   }
   if(hasR2ComboGrowthContract(state))for(const joker of state.jokers){
-    if(joker.definitionId==='f10')check(joker.counters?.rescueArmed===(activeStage&&!!state.stage&&state.stage.playIndex===0&&state.stage.discardsUsed>0&&(isR2RouteGrowth(state)?state.stage.openingDiscard!==null:r2ColdOpening(state.stage.openingDiscard))),'armed rescue stage');
+    if(joker.definitionId==='f10')check(joker.counters?.rescueArmed===(activeStage&&!!state.stage&&state.stage.playIndex===0&&state.stage.discardsUsed>0&&(isR2RouteGrowth(state)&&!isR2BalatroMath(state)?state.stage.openingDiscard!==null:r2ColdOpening(state.stage.openingDiscard))),'armed rescue stage');
     if(joker.definitionId==='a06'&&joker.counters?.alternationUsed&&activeStage)check(!!state.stage&&state.stage.playIndex>=2,'alternation stage');
   }
   check(typeof state.safetyNetUsed==='boolean'&&(!state.safetyNetUsed||state.jokers.every(j=>j.definitionId!=='f07')),'safety-net lifetime');
@@ -338,7 +338,7 @@ export function assertR2Invariants(state:R2RunState):void {
 }
 function refill(state:R2RunState):string[] {const refilled:string[]=[];while(state.handOrder.length<(state.stage?.handLimit??r2RunModeConfig(state).baseHandSize)&&state.drawPile.length){const id=state.drawPile.pop()!;state.handOrder.push(id);refilled.push(id);}return refilled;}
 export function getR2Stage(index:number,tourMode:R2TourMode='normal',difficulty:number=0,identity:{contentVersion?:unknown;contentHash?:unknown;chapterTargetPlan?:R2ChapterTargetPlan;dynamicEndless?:DynamicEndlessRuntime}={}):{index:number;name:string;intro:string;targetHeat:string}|undefined {
-  const spec=r2StageSpec(index,tourMode,difficulty,isR2BoundedClear(identity),isR2CoreBuild(identity),isR2TightBalance(identity));
+  const spec=r2StageSpec(index,tourMode,difficulty,isR2BoundedClear(identity),isR2CoreBuild(identity),isR2TightBalance(identity),isR2BalatroMath(identity));
   if(spec&&identity.dynamicEndless?.status==='active'&&index>=identity.dynamicEndless.fromStage){const target=dynamicTarget(identity,index);return target===undefined?undefined:{...spec,targetHeat:target};}
   if(spec&&isR2CoreBuild(identity)&&identity.chapterTargetPlan?.chapter===Math.floor(index/3)+1)return {...spec,targetHeat:identity.chapterTargetPlan.targets[index%3]};
   return spec;
@@ -352,14 +352,14 @@ function makeChapter(state:R2RunState):void {
   state.program=locked.program;state.rng.program=locked.cursor;
   if(config.chapterJokerBanCount){const challenge=SeededRng.restore(state.rng.challenge);state.chapterDisabledJokerId=R2_JOKERS[challenge.integer(0,R2_JOKERS.length-1)].id;state.rng.challenge=challenge.snapshot();}
   else state.chapterDisabledJokerId=null;
-  if(isR2CoreBuild(state))state.chapterTargetPlan=lockR2ChapterTargets(state.chapter,state.tourMode,state.difficulty,state.boss,isR2TightBalance(state));
+  if(isR2CoreBuild(state))state.chapterTargetPlan=lockR2ChapterTargets(state.chapter,state.tourMode,state.difficulty,state.boss,isR2TightBalance(state),isR2BalatroMath(state));
 }
 function refreshDisabled(state:R2RunState):void {if(state.stage)state.stage.disabledIds=bossSuitDisabledCards(state.stage.boss,state.stage.index,state.handOrder.map(id=>state.deckInstances.find(c=>c.id===id)!),bossSuitRescueActive(state.stage));}
 export function r2ScoreContext(state:Pick<R2RunState,'gold'|'stage'|'boss'|'stageIndex'|'jokers'|'characterId'|'mode'|'difficulty'|'challengeId'|'programsEnabled'|'contentVersion'|'contentHash'|'routeGrowth'>,hand:readonly PlayingCard[],ids:readonly string[]) {
   const modifiers=readR2Modifiers(state.jokers,r2JokerDefinitionsFor(state));
   const config=r2RunModeConfig(state),profile=r2RulesetFor(state);
   if(!profile)throw Error('incompatible-version');
-  return {...(bossSuitRescueActive(state.stage)?{bossSuitRescue:state.stage!.bossSuitRescue!.purchase!.commandId}:{}),...(isR2AmoKing(state)?{amoExileKing:true as const}:{}),...(isR2XiemuFrequent(state)?{xiemuFrequent:true as const}:{}),...(isR2XiemuRevision(state)&&state.characterId==='xiemu'?{xiemuRevised:true as const}:{}),...(isR2HeroBalance(state)?{heroBalance:true as const}:{}),...(usesAmoExile(state)?{amoExile:{use:false,beforeUsed:state.stage?.amoExileUsed??false}}:{}),...(isR2BoundedClear(state)?{boundedClear:true as const}:{}),...(isR2TightBalance(state)?{tightBalance:true as const}:{}),...(isR2ActiveMultTiming(state)&&((R2_ACTIVE_MULT_CHARACTERS as readonly string[]).includes(state.characterId)||usesLaohuanFind(state))?{activeMultTiming:'after-route-growth' as const}:{}),...(isR2RouteGrowth(state)?{routeGrowth:r2RouteSnapshot(state.routeGrowth)}:{}),...(usesErxiangHandoff(state)?{erxiangHandoff:{targetId:null,beforeUsed:state.stage?.erxiangHandoffUsed??false}}:{}),...(usesErxiangGroup(state)?{erxiangGroup:true as const}:{}),...(usesTouyeWager(state)?{touyeWager:{commit:state.stage?.touyeWager?.resolution==='pending'?state.stage.touyeWager.commit:null,...(usesTouyeNewCore(state)?{newCore:true as const}:{}),...(usesTouyeScaling(state)?{scaled:true as const}:{})}}:{}),...(usesLaohuanRefill(state)?{laohuanTrick:true as const}:{}),...(usesLaohuanFind(state)?{laohuanFind:{batchIds:state.stage?.laohuanFindBatch??[],beforeUsed:state.stage?.laohuanFindUsed??false,rank:null}}:{}),...(usesXiemuBurn(state)?{xiemuBurn:{cost:0 as XiemuBurnCost,goldBefore:state.gold,beforeUsed:state.stage?.xiemuBurnUsed??false}}:{}),...(usesAzaoCharge(state)?{azaoCharge:{before:state.stage?.azaoCharge??emptyAzaoCharge(),release:false}}:{}),amoScoreTiming:r2ScoreTimingFor(state),characterId:config.characterAbilityEnabled?state.characterId:'neutral' as const,jokerSlots:config.jokerSlots,gold:state.gold,discardsUsed:state.stage?.discardsUsed??0,previousHandScore:state.stage?.previousHandScore??null,boss:state.stage?.boss??null,sealedJokerIds:state.stage?.sealedJokerIds??[],challengeDisabledJokerId:state.stage?.challengeDisabledJokerId??null,
+  return {...(bossSuitRescueActive(state.stage)?{bossSuitRescue:state.stage!.bossSuitRescue!.purchase!.commandId}:{}),...(isR2AmoKing(state)?{amoExileKing:true as const}:{}),...(isR2XiemuFrequent(state)?{xiemuFrequent:true as const}:{}),...(isR2XiemuRevision(state)&&state.characterId==='xiemu'?{xiemuRevised:true as const}:{}),...(isR2HeroBalance(state)?{heroBalance:true as const}:{}),...(usesAmoExile(state)?{amoExile:{use:false,beforeUsed:state.stage?.amoExileUsed??false}}:{}),...(isR2BoundedClear(state)?{boundedClear:true as const}:{}),...(isR2TightBalance(state)?{tightBalance:true as const}:{}),...(isR2BalatroMath(state)?{balatroMath:true as const}:{}),...(isR2ActiveMultTiming(state)&&((R2_ACTIVE_MULT_CHARACTERS as readonly string[]).includes(state.characterId)||usesLaohuanFind(state))?{activeMultTiming:'after-route-growth' as const}:{}),...(isR2RouteGrowth(state)?{routeGrowth:r2RouteSnapshot(state.routeGrowth)}:{}),...(usesErxiangHandoff(state)?{erxiangHandoff:{targetId:null,beforeUsed:state.stage?.erxiangHandoffUsed??false}}:{}),...(usesErxiangGroup(state)?{erxiangGroup:true as const}:{}),...(usesTouyeWager(state)?{touyeWager:{commit:state.stage?.touyeWager?.resolution==='pending'?state.stage.touyeWager.commit:null,...(usesTouyeNewCore(state)?{newCore:true as const}:{}),...(usesTouyeScaling(state)?{scaled:true as const}:{})}}:{}),...(usesLaohuanRefill(state)?{laohuanTrick:true as const}:{}),...(usesLaohuanFind(state)?{laohuanFind:{batchIds:state.stage?.laohuanFindBatch??[],beforeUsed:state.stage?.laohuanFindUsed??false,rank:null}}:{}),...(usesXiemuBurn(state)?{xiemuBurn:{cost:0 as XiemuBurnCost,goldBefore:state.gold,beforeUsed:state.stage?.xiemuBurnUsed??false}}:{}),...(usesAzaoCharge(state)?{azaoCharge:{before:state.stage?.azaoCharge??emptyAzaoCharge(),release:false}}:{}),amoScoreTiming:r2ScoreTimingFor(state),characterId:config.characterAbilityEnabled?state.characterId:'neutral' as const,jokerSlots:config.jokerSlots,gold:state.gold,discardsUsed:state.stage?.discardsUsed??0,previousHandScore:state.stage?.previousHandScore??null,boss:state.stage?.boss??null,sealedJokerIds:state.stage?.sealedJokerIds??[],challengeDisabledJokerId:state.stage?.challengeDisabledJokerId??null,
     ...(state.stage?{stageHeatBefore:state.stage.heat,stageTargetHeat:state.stage.targetHeat}:{}),
     handRules:{fourStraight:modifiers.fourStraight,fourFlush:modifiers.fourFlush},ordinaryPointsSuppressedIds:r2OrdinarySuppression(state.boss,state.stage?.index??state.stageIndex,hand,ids)};
 }
@@ -387,7 +387,7 @@ function sealBossJoker(state:R2RunState):void {
 export const r2DiscardCost=(state:Pick<R2RunState,'stage'|'boss'>):number=>state.stage?.doubleDiscardBeforeFirstPlay&&state.stage.playIndex===0?2:1;
 function transactionMatches(state:R2RunState,condition:Condition,discarded:readonly PlayingCard[],coldOpeningDiscard=false):boolean {
  const stage=state.stage;
- return r2TransactionConditionMatches(condition,{openingDiscard:isR2RouteGrowth(state)&&!!stage&&stage.playIndex===0&&stage.discardsUsed===1&&stage.openingDiscard!==null,coldOpeningDiscard,gold:state.gold,handsAfter:stage?.handsLeft,playIndex:stage?.playIndex,discardsUsed:stage?.discardsUsed,handType:stage?.previousHandType??null,heldCount:state.lastTrace?.sets.heldIds.length,discarded,hasStage:!!stage,maxPlayedCount:stage?.maxPlayedCount??0,ordinaryStraightSeen:stage?.ordinaryStraightSeen??false,ordinaryFlushSeen:stage?.ordinaryFlushSeen??false,jokerSold:stage?.jokerSold??false,traceType:state.lastTrace?.handType??null,heat:stage?.heat??'0',target:stage?.targetHeat??'0'});
+ return r2TransactionConditionMatches(condition,{openingDiscard:isR2RouteGrowth(state)&&!isR2BalatroMath(state)&&!!stage&&stage.playIndex===0&&stage.discardsUsed===1&&stage.openingDiscard!==null,coldOpeningDiscard,gold:state.gold,handsAfter:stage?.handsLeft,playIndex:stage?.playIndex,discardsUsed:stage?.discardsUsed,handType:stage?.previousHandType??null,heldCount:state.lastTrace?.sets.heldIds.length,discarded,hasStage:!!stage,maxPlayedCount:stage?.maxPlayedCount??0,ordinaryStraightSeen:stage?.ordinaryStraightSeen??false,ordinaryFlushSeen:stage?.ordinaryFlushSeen??false,jokerSold:stage?.jokerSold??false,traceType:state.lastTrace?.handType??null,heat:stage?.heat??'0',target:stage?.targetHeat??'0'});
 }
 
 function economicHooks(state:R2RunState,phase:TransactionHookPhase,events:DomainEvent[],sources=state.jokers,discarded:readonly PlayingCard[]=[],context:{coldOpeningDiscard?:boolean;goldBeforeRewards?:number}={}):void {

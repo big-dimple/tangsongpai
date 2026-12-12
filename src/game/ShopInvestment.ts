@@ -5,7 +5,8 @@ import type {R2Offer} from '../domain/r2Shop';
 import {r2JokerDefinitionFor} from '../domain/r2ContentProfiles';
 import {R2_TOOLS,R2_TOOL_CATALOG} from '../content/r2Tools';
 import {HAND_LABELS} from '../content/handLabels';
-import {R2_BASE_SCORES} from '../domain/scoreR2';
+import {r2BaseScores} from '../domain/scoreR2';
+import {isR2BalatroMath} from '../domain/r2GroupUpgrade';
 import {Rational} from '../domain/rational';
 import {fractionText} from './scoreText';
 import {SUIT_SYMBOL} from '../cards/types';
@@ -18,7 +19,7 @@ export function shopInvestment(state:R2RunState,offer:R2Offer,kind:'jokers'|'too
   const first=hooks.find(h=>h.phase==='jokerScore'&&h.condition.kind==='resource'&&h.condition.resource==='play-index'&&h.condition.equals===1);
   const add=first?.operations.find(o=>o.kind==='add-multiplier');
   if(add?.kind==='add-multiplier')return {role:'倍率',short:'倍率 · 首手+'+fractionText(add.value),effect:'仅本场第一手倍率 +'+fractionText(add.value)+'；后续手不获得这项加成。',next:'后续手不获得这项加成；每场重置，不保证过关。'};
-  const ops=hooks.flatMap(h=>h.operations),growth=ops.some(o=>['add-growth','add-coefficient','multiply-coefficient-once','update-score-growth'].includes(o.kind));
+  const ops=hooks.flatMap(h=>h.operations),growth=ops.some(o=>['add-growth','add-coefficient','multiply-coefficient-once','add-coefficient-once','update-score-growth'].includes(o.kind));
   const role=growth?'培养':ops.some(o=>o.kind==='add-multiplier'||o.kind==='multiply-multiplier'||o.kind==='read-coefficient'||o.kind==='read-growth'&&o.target==='multiplier')?'倍率':ops.some(o=>o.kind==='add-heat'||o.kind==='read-growth'&&o.target==='heat')?'热度':'条件';
   return {role,short:role+' · '+playerText(playerJokerDescription(d)),effect:playerText(playerJokerDescription(d)),next:growth?'已有值读取与新增条件分别看；购入不追补过去成长。':'按商品条件与封禁结算；购入不等于已发动。'};
  }
@@ -28,7 +29,7 @@ export function shopInvestment(state:R2RunState,offer:R2Offer,kind:'jokers'|'too
   const type=op.handType,level=type?state.handLevels[type]:undefined,max=R2_TOOL_CATALOG.limits.handLevelMaximum;
   const short=type?HAND_LABELS[type]+(level===undefined?'尚未发现':level>=max?'已满级':` Lv.${level}→${Math.min(max,level+op.levels)}`):'选择已发现牌型';
   let effect='选择已发现且未满级的牌型，永久提升基础值；不改手牌或保证成型。';
-  if(type&&level!==undefined&&level<max){const [heat,mult,dh,dm]=R2_BASE_SCORES[type],after=Math.min(max,level+op.levels),m=(l:number)=>fractionText(Rational.fromJSON(mult).add(Rational.fromJSON(dm).multiply(new Rational(BigInt(l-1)))).toJSON());effect=`${HAND_LABELS[type]} Lv.${level}→${after}：基础热度 ${heat+dh*(level-1)}→${heat+dh*(after-1)}，基础倍率 ${m(level)}→${m(after)}。只在实际打出该型时读取，不是预计总分。`;}
+  if(type&&level!==undefined&&level<max){const [heat,mult,dh,dm]=r2BaseScores(isR2BalatroMath(state))[type],after=Math.min(max,level+op.levels),m=(l:number)=>fractionText(Rational.fromJSON(mult).add(Rational.fromJSON(dm).multiply(new Rational(BigInt(l-1)))).toJSON());effect=`${HAND_LABELS[type]} Lv.${level}→${after}：基础热度 ${heat+dh*(level-1)}→${heat+dh*(after-1)}，基础倍率 ${m(level)}→${m(after)}。只在实际打出该型时读取，不是预计总分。`;}
   else if(type)effect=short+'，当前不能升级；不会解锁未发现牌型或突破上限。';
   return {role:'升型',short:'升型 · '+short,effect,next:'买后收入道具箱，确认使用才升级；不自动生效。'};
  }

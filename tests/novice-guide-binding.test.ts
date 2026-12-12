@@ -143,7 +143,16 @@ describe('novice guide scene binding',()=>{
   const game=scene(run),intermission=scene(run),onReplay=vi.fn(()=>true);
   const unmountGame=bindNoviceGuide(game.value,{kind:'game',getGeometry:geometry,onReplay,onSkip:()=>true,onComplete:()=>true});
   const unmountIntermission=bindNoviceGuide(intermission.value,{kind:'intermission',getGeometry:geometry,onReplay,onSkip:()=>true,onComplete:()=>true});
-  while(run.state.phase==='await-input')await send(run,{type:'PlayHand',selectedIds:run.state.handOrder.slice(0,5)});
+  // Play the opening two-pair with hero skill and follow-up hands without discarding.
+  await send(run,{type:'PlayHand',selectedIds:['clubs-4','diamonds-4','clubs-5','hearts-5'],erxiangTargetId:'hearts-5'});
+  while(run.state.phase==='await-input'){
+   const bySuit=new Map<string,string[]>(),byRank=new Map<number,string[]>();
+   for(const id of run.state.handOrder){const c=run.state.deckInstances.find(x=>x.id===id)!;bySuit.set(c.suit,[...(bySuit.get(c.suit)??[]),id]);byRank.set(c.rank,[...(byRank.get(c.rank)??[]),id]);}
+   const flush=[...bySuit.values()].find(v=>v.length>=5)?.slice(0,5);
+   const pairs=[...byRank.values()].filter(v=>v.length>=2).sort((a,b)=>b.length-a.length);
+   const pick=flush??(pairs.length>=2?[...pairs[0].slice(0,3),...pairs[1].slice(0,2)]:pairs[0]?.slice(0,3)??run.state.handOrder.slice(0,5));
+   await send(run,{type:'PlayHand',selectedIds:pick,...(!run.state.stage?.erxiangHandoffUsed&&pick.length>=2?{erxiangTargetId:pick[0]}:{})});
+  }
   expect(run.state.phase).toBe('stage-cleared');expect(run.state.stage?.discardsUsed).toBe(0);
   expect(noviceGuide(run.state,run.journal)?.step).toBe('shop');
   expect(latest()?.step.id).toBe('shop');expect(views.filter(v=>!v.removed)).toHaveLength(1);

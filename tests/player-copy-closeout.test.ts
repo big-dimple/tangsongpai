@@ -48,7 +48,7 @@ it('first scoring copy reads the actual definition even if it is copied',()=>{
 it('new and saved growth and empty-slot cards show their own fixed heat and limits',()=>{
  const s=setup(),old=r2TargetedValueBase(s),ctx=publicJokerMemoryContext(s,{hand:[],scoringLimited:false,deckSize:52,jokerSlots:5,jokerCount:0});
  const b10=jokerAbilityCopyForRun(s,'b10',undefined,ctx),oldB10=jokerAbilityCopyForRun(old,'b10',undefined,ctx);
- expect(b10.condition).toContain('每次出牌热度+40');expect(b10.plain!.line).toContain('每次出牌热度+40');expect(b10.plain!.line).toContain('下次出牌');
+ expect(b10.condition).toContain('每次出牌热度+20');expect(b10.plain!.line).toContain('每次出牌热度+20');expect(b10.plain!.line).toContain('下次出牌');
  expect(oldB10.condition).not.toContain('每次出牌热度+20');expect(oldB10.plain!.line).not.toContain('每次出牌热度+20');
  const b03=jokerAbilityCopyForRun(s,'b03',undefined,ctx),oldB03=jokerAbilityCopyForRun(old,'b03',undefined,ctx);
  expect(b03.condition).toContain('每次出牌倍率+1.5');expect(b03.condition).toContain('合计最多+4.5倍率');expect(b03.plain!.line).toContain('每次出牌倍率+1.5');expect(b03.plain!.line).toContain('下次出牌');expect(b03.plain!.timingLine).toContain('跨场保留');expect(b03.plain!.timingLine).toContain('合计最多+4.5倍率');
@@ -59,7 +59,7 @@ it('new and saved growth and empty-slot cards show their own fixed heat and limi
 });
 it('explains the opening-discard multiplier separately for current and older identities',()=>{
  const current=playerJokerDescription(r2JokerDefinitionFor(setup(),'f10'));
- expect(current).toContain('首次出牌前第一次成功弃牌');expect(current).toContain('下一次出牌');expect(current).toContain('倍率×3');expect(current).toContain('不必用完弃牌次数');expect(current).not.toContain('救火');
+ expect(current).toContain('首次出牌前第一次成功弃牌');expect(current).toContain('弃牌前手牌凑不出两对及以上');expect(current).toContain('下一次出牌');expect(current).toContain('倍率×2');expect(current).toContain('不必用完弃牌次数');expect(current).not.toContain('救火');
  const legacy=playerJokerDescription(R2_COMBO_GROWTH_JOKERS.find(d=>d.id==='f10')!);
  expect(legacy).toContain('弃牌前手牌凑不出两对及以上');expect(legacy).not.toContain('救火');
 });

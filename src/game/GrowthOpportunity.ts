@@ -25,14 +25,14 @@ export function growthOpportunityForDefinition(d:R2JokerDefinition,joker:R2Joker
  const stored=Rational.fromJSON(joker.growth[op.key]??r2GrowthMinimums(d)[op.key]??{n:'0',d:'1'}),cap=Rational.fromJSON(op.cap),zero=new Rational(0n);
  const raw=op.kind==='multiply-coefficient-once'?stored.multiply(Rational.fromJSON(op.value)):stored.add(Rational.fromJSON(op.value));
  const next=raw.compare(cap)>0?cap:raw,delta=next.add(stored.multiply(new Rational(-1n)));
- const capped=stored.compare(cap)>=0,coefficient=op.kind==='add-coefficient'||op.kind==='multiply-coefficient-once';
+ const capped=stored.compare(cap)>=0,coefficient=op.kind==='add-coefficient'||op.kind==='multiply-coefficient-once'||op.kind==='add-coefficient-once';
  const unit=coefficient?'系数':op.key==='pendingHeat'?'蓄热':op.key==='multiplier'?'倍率':'热度',prefix=coefficient?'×':'+';
  const action=hook.phase==='afterHand'||['jokerScore','onCardScore','onHeldCard'].includes(hook.phase)?'play':hook.phase==='onDiscard'?'discard':hook.phase==='onStageClear'?'clear':'shop';
  let status:'ready'|'prepare'|'unmet'|'capped'|'waiting'|'used'='waiting',reason='满足牌面条件后成长。';
  const resultOnly=['extra-retrigger','hand-score-below-target','hand-type-unfinished','exhausted-hands'].includes(hook.condition.kind)||op.kind==='update-score-growth';
  if(op.kind==='update-score-growth')reason=ctx.previousHandScore===null?'先出一手留下分数，本次不成长。':'实际本手比分高于上手才长；未超过则归零，不预估总分。';
  else if(capped){status='capped';reason='已封顶，不再新增；已存值按读取条件使用。';}
- else if(op.kind==='multiply-coefficient-once'&&joker.counters?.alternationUsed){status='used';reason='本场已成长一次；进下一场重置次数，已存系数保留。';}
+ else if((op.kind==='multiply-coefficient-once'||op.kind==='add-coefficient-once')&&joker.counters?.alternationUsed){status='used';reason='本场已成长一次；进下一场重置次数，已存系数保留。';}
  else if(action==='play'&&ctx.inStage&&ctx.facts&&!resultOnly){
   const facts=ctx.facts,played=ctx.hand.filter(c=>facts.playedIds.includes(c.id)),held=ctx.hand.filter(c=>facts.heldIds.includes(c.id));
   const score:R2ScoreConditionContext={played,held,validHeld:held.filter(c=>!ctx.disabledIds.includes(c.id)),active:played.filter(c=>facts.activeScoringIds.includes(c.id)),scoringIds:facts.scoringIds,handType:facts.type,previousHandType:ctx.previousHandType,playIndex:ctx.playIndex+1,handsAfter:ctx.handsLeft-1,gold:ctx.gold,discardsUsed:ctx.discardsUsed,extraExecutions:0,resolvedFinal:null,stageHeatBefore:ctx.stageHeat,stageTargetHeat:ctx.target};
@@ -61,8 +61,8 @@ export function growthOpportunityForDefinition(d:R2JokerDefinition,joker:R2Joker
  return {stored:stored.toJSON(),cap:cap.toJSON(),delta:delta.compare(zero)>0?delta.toJSON():zero.toJSON(),capped,status,label,compactLabel,reason,name:cardDefinitionName(d),operation:op.kind,key:op.key,unit,prefix,action,summary,
  body:'现存'+prefix+fractionText(stored.toJSON())+' '+unit+' · 上限'+(coefficient?'×':'')+fractionText(cap.toJSON())+'\n'+label+'：'+reason+(status==='ready'?'\n'+amount:'')+'\n'+(resets?resets+'\n':'')+(ctx.scoringLimited?'本手计分停用；成长仍按独立阶段条件检查。\n':'')+'新成长从下一次出牌生效。'};
 }
-type GrowthWrite=Extract<Operation,{kind:'add-growth'|'add-coefficient'|'multiply-coefficient-once'|'update-score-growth'}>;
-export function isGrowthWrite(o:Operation):o is GrowthWrite{return ['add-growth','add-coefficient','multiply-coefficient-once','update-score-growth'].includes(o.kind);}
+type GrowthWrite=Extract<Operation,{kind:'add-growth'|'add-coefficient'|'multiply-coefficient-once'|'add-coefficient-once'|'update-score-growth'}>;
+export function isGrowthWrite(o:Operation):o is GrowthWrite{return ['add-growth','add-coefficient','multiply-coefficient-once','add-coefficient-once','update-score-growth'].includes(o.kind);}
 
 /** Scoring reads and immediate effects have their own conditions, independent of growth writes. */
 function growthScoring(definition:R2JokerDefinition,joker:R2JokerInstance,ctx:JokerMemoryContext,memory:ReturnType<typeof jokerMemory>){

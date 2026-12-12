@@ -1,10 +1,12 @@
-import {laohuanFindStep,type LaohuanFindIntent,type LaohuanFindTrace} from './r2LaohuanFind';
+import {laohuanFindStep,laohuanFindRational,type LaohuanFindIntent,type LaohuanFindTrace} from './r2LaohuanFind';
 import {amoExileFacts,type AmoExileIntent,type AmoExileTrace} from './r2AmoExile';
 import {stableHash} from './hash';
 import {erxiangHandoffStep,type ErxiangHandoffIntent,type ErxiangHandoffTrace} from './r2ErxiangHandoff';
-import {touyeWagerStep,type TouyeCommit,type TouyeWagerTrace} from './r2TouyeWager';
-import {xiemuBurnStep,type XiemuBurnIntent,type XiemuBurnTrace} from './r2XiemuBurn';
-import {azaoChargeStep,type AzaoChargeIntent,type AzaoChargeTrace} from './r2AzaoCharge';
+import {touyeWagerStep,touyeMultiplierRational,type TouyeCommit,type TouyeWagerTrace} from './r2TouyeWager';
+import {xiemuBurnStep,xiemuMultiplierRational,type XiemuBurnIntent,type XiemuBurnTrace} from './r2XiemuBurn';
+import {azaoChargeStep,azaoMultiplierRational,type AzaoChargeIntent,type AzaoChargeTrace} from './r2AzaoCharge';
+import {R2_BALATRO_BASE_SCORES} from './r2BalatroBase';
+export {R2_BALATRO_BASE_SCORES} from './r2BalatroBase';
 import {R2_PUBLISHED_CONTENT} from './r2PublishedContent';
 import {r2AssistFacts,AMO_ASSIST_TYPES} from './r2Assist';
 import {r2ScoreConditionMatches} from './r2Conditions';
@@ -36,6 +38,7 @@ export const SCORE_OPERATIONS = Object.freeze([
 ] as const);
 export type ScoreOperation = typeof SCORE_OPERATIONS[number];
 export const R2_BASE_SCORES = R2_PUBLISHED_CONTENT.snapshot.hands as unknown as Record<R2HandType, readonly [number, Fraction, number, Fraction]>;
+export const r2BaseScores = (balatroMath = false): Record<R2HandType, readonly [number, Fraction, number, Fraction]> => balatroMath ? R2_BALATRO_BASE_SCORES : R2_BASE_SCORES;
 export interface ScoreInput {
   amoExile?:AmoExileIntent;
   /** Balanced saved identities opt in; omitted inputs retain historical scoring. */
@@ -47,6 +50,7 @@ export interface ScoreInput {
   routeGrowth?:R2RouteProgress;
   boundedClear?:true;
   tightBalance?:true;
+  balatroMath?:true;
   /** Only the new saved identity opts into moving explicit active multipliers. */
   activeMultTiming?:'after-route-growth';
   erxiangHandoff?:ErxiangHandoffIntent;
@@ -164,6 +168,7 @@ function resolveScore(input: PublicScoreInput, policy: ResolvePolicy): ScoreTrac
   if(routeProfile?!validR2RouteProgress(input.routeGrowth):input.routeGrowth!==undefined)throw Error('invalid-route-growth-snapshot');
   if(input.boundedClear!==undefined&&(input.boundedClear!==true||!routeProfile))throw Error('invalid-bounded-clear-profile');
   if(input.tightBalance!==undefined&&(input.tightBalance!==true||!routeProfile))throw Error('invalid-tight-balance-profile');
+  if(input.balatroMath!==undefined&&(input.balatroMath!==true||!input.tightBalance))throw Error('invalid-balatro-math-profile');
   const errors = validateR2Content(input.definitions,routeProfile?'route-growth-v1':'published');
   if (errors.length) throw new Error(`invalid-content: ${errors.join('; ')}`);
   const needsStageContext=input.jokers.some(joker=>input.definitions.find(definition=>definition.id===joker.definitionId)?.hooks
@@ -210,24 +215,24 @@ function resolveScore(input: PublicScoreInput, policy: ResolvePolicy): ScoreTrac
   const evaluated={type:facts.type,scoringIds:facts.scoringIds};
   if(input.touyeWager?.scaled!==undefined&&(input.touyeWager.scaled!==true||input.touyeWager.newCore!==true))throw Error('invalid-touye-scaling');
   if(input.touyeWager&&(!['touye','neutral'].includes(input.characterId)||input.wager))throw Error('invalid-touye-score');
-  const touyeWager=input.touyeWager?touyeWagerStep(evaluated.type,input.touyeWager.commit,input.characterId==='touye'&&input.boss?.definitionId!=='B08',facts.activeScoringIds,input.touyeWager.newCore===true,input.touyeWager.scaled===true):undefined;
+  const touyeWager=input.touyeWager?touyeWagerStep(evaluated.type,input.touyeWager.commit,input.characterId==='touye'&&input.boss?.definitionId!=='B08',facts.activeScoringIds,input.touyeWager.newCore===true,input.touyeWager.scaled===true,input.balatroMath===true):undefined;
   if(input.touyeWager?.newCore&&input.touyeWager.commit&&stableHash([...cards.map(c=>c.id)].sort())!==stableHash([...input.touyeWager.commit.refill!.handAfter].sort()))throw Error('invalid-touye-refill-hand');
   if(touyeWager?.commit&&touyeWager.commit.duePlayIndex!==input.playIndex)throw Error('invalid-touye-due-play');
   if(input.laohuanTrick!==undefined&&(input.laohuanTrick!==true||!['laohuan','neutral'].includes(input.characterId)))throw Error('invalid-laohuan-character');
   if(input.laohuanFind&&!input.laohuanTrick)throw Error('invalid-laohuan-find');
-  const laohuanFind=input.laohuanFind?laohuanFindStep(cards,facts.activeScoringIds,input.laohuanFind,input.characterId==='laohuan'&&input.boss?.definitionId!=='B08'):undefined;
+  const laohuanFind=input.laohuanFind?laohuanFindStep(cards,facts.activeScoringIds,input.laohuanFind,input.characterId==='laohuan'&&input.boss?.definitionId!=='B08',input.balatroMath===true):undefined;
   if(input.amoExileKing!==undefined&&(input.amoExileKing!==true||input.amoScoreTiming!=='exile-v1'||!['amo','neutral'].includes(input.characterId)))throw Error('invalid-amo-king-context');
   if(input.xiemuRevised!==undefined&&(input.xiemuRevised!==true||!input.xiemuFrequent||!['xiemu','neutral'].includes(input.characterId)))throw Error('invalid-xiemu-revised');
   if(input.xiemuFrequent!==undefined&&(input.xiemuFrequent!==true||!['xiemu','neutral'].includes(input.characterId)))throw Error('invalid-xiemu-frequent');
   if(input.heroBalance!==undefined&&(input.heroBalance!==true||!['amo','xiemu','neutral'].includes(input.characterId)))throw Error('invalid-hero-balance');
   if(input.xiemuBurn&&input.characterId!=='xiemu'&&input.characterId!=='neutral')throw Error('invalid-xiemu-character');
-  const xiemuBurn=input.xiemuBurn?xiemuBurnStep(evaluated.type,input.xiemuBurn,input.characterId==='xiemu'&&input.boss?.definitionId!=='B08',input.heroBalance,input.xiemuFrequent,input.xiemuRevised,input.tightBalance):undefined;
+  const xiemuBurn=input.xiemuBurn?xiemuBurnStep(evaluated.type,input.xiemuBurn,input.characterId==='xiemu'&&input.boss?.definitionId!=='B08',input.heroBalance,input.xiemuFrequent,input.xiemuRevised,input.tightBalance,input.balatroMath):undefined;
   if(xiemuBurn&&xiemuBurn.goldAfter!==input.gold)throw Error('invalid-xiemu-payment');
   if(input.azaoCharge&&input.characterId!=='azao'&&input.characterId!=='neutral')throw Error('invalid-azao-character');
-  const azaoCharge=input.azaoCharge?azaoChargeStep(evaluated.type,input.azaoCharge,input.characterId==='azao'&&input.boss?.definitionId!=='B08'):undefined;
+  const azaoCharge=input.azaoCharge?azaoChargeStep(evaluated.type,input.azaoCharge,input.characterId==='azao'&&input.boss?.definitionId!=='B08',input.balatroMath===true):undefined;
   if(input.erxiangGroup!==undefined&&(input.erxiangGroup!==true||!input.erxiangHandoff||!['erxiang','neutral'].includes(input.characterId)))throw Error('invalid-erxiang-group');
   if(input.erxiangHandoff&&!['erxiang','neutral'].includes(input.characterId))throw Error('invalid-erxiang-character');
-  const erxiangHandoff=input.erxiangHandoff?erxiangHandoffStep(evaluated.type,cards,facts.activeScoringIds,facts.ordinaryPointsSuppressedIds,input.erxiangHandoff,input.characterId==='erxiang'&&input.boss?.definitionId!=='B08'):undefined;
+  const erxiangHandoff=input.erxiangHandoff?erxiangHandoffStep(evaluated.type,cards,facts.activeScoringIds,facts.ordinaryPointsSuppressedIds,input.erxiangHandoff,input.characterId==='erxiang'&&input.boss?.definitionId!=='B08',input.balatroMath===true):undefined;
   const active=played.filter(c=>facts.activeScoringIds.includes(c.id));
   const erxiangRank=erxiangHandoff?.targetId?cards.find(c=>c.id===erxiangHandoff.targetId)!.rank:null;
   const level = input.handLevels[evaluated.type] ?? 1;
@@ -308,7 +313,7 @@ function resolveScore(input: PublicScoreInput, policy: ResolvePolicy): ScoreTrac
     }
     return retriggers;
   };
-  const [heat, mult, heatStep, multStep] = R2_BASE_SCORES[evaluated.type];
+  const [heat, mult, heatStep, multStep] = r2BaseScores(input.balatroMath)[evaluated.type];
   const baseH = new Rational(BigInt(heat + heatStep * (level - 1)));
   const baseM = Rational.fromJSON(mult).add(Rational.fromJSON(multStep).multiply(new Rational(BigInt(level - 1))));
   const rule: Source = {sourceType:'rule',sourceDefinitionId:evaluated.type,sourceInstanceId:input.runId};
@@ -337,6 +342,11 @@ function resolveScore(input: PublicScoreInput, policy: ResolvePolicy): ScoreTrac
           if(joker.counters?.alternationUsed)continue;
           const before=Rational.fromJSON(joker.growth[op.key]),raw=before.multiply(Rational.fromJSON(op.value)),cap=Rational.fromJSON(op.cap),after=raw.compare(cap)>0?cap:raw;
           emit(phase,source,'multiply-coefficient',Rational.fromJSON(op.value),()=>{joker.growth[op.key]=after.toJSON();joker.counters={alternationUsed:true};},h.condition,undefined,0,undefined,{growthBefore:before.toJSON(),growthAfter:after.toJSON(),resourceBefore:0,resourceAfter:1});
+        }else if(op.kind==='add-coefficient-once'){
+          if(joker.counters?.alternationUsed)continue;
+          const before=Rational.fromJSON(joker.growth[op.key]),raw=before.add(Rational.fromJSON(op.value)),cap=Rational.fromJSON(op.cap),after=raw.compare(cap)>0?cap:raw;
+          const delta=after.add(before.multiply(new Rational(-1n)));
+          emit(phase,source,'add-coefficient',delta,()=>{joker.growth[op.key]=after.toJSON();joker.counters={alternationUsed:true};},h.condition,undefined,0,undefined,{growthBefore:before.toJSON(),growthAfter:after.toJSON(),resourceBefore:0,resourceAfter:1});
         }else if(op.kind==='rescue-multiplier'){
           if(joker.counters?.rescueArmed){const value=Rational.fromJSON(op.value);emit(phase,source,'rescue-multiplier',value,()=>{M=M.multiply(value);},h.condition);}
         }else if(op.kind==='consume-rescue'){
@@ -397,9 +407,10 @@ function resolveScore(input: PublicScoreInput, policy: ResolvePolicy): ScoreTrac
     const points = new Rational(BigInt(ordinarySuppressed.includes(card.id)?0:card.rank === 14 ? 11 : Math.min(card.rank, 10)));
     const root = `${input.rootId}/event/${events.length}`;
     const transferred=input.erxiangGroup?erxiangRank!==null&&card.rank===erxiangRank&&points.compare(new Rational(0n))>0:erxiangHandoff?.targetId===card.id;
-    const ordinary=transferred?new Rational(0n):points;
+    const transferValue=transferred?(input.balatroMath&&!input.erxiangGroup?new Rational(BigInt(erxiangHandoff!.points)):points):new Rational(0n);
+    const ordinary=points.add(transferValue.multiply(new Rational(-1n)));
     emit('onCardScore', source, 'add-heat', ordinary, () => { H = H.add(ordinary); }, {kind:'always'}, card);
-    if(transferred)emit('onCardScore',{sourceType:'character',sourceDefinitionId:'erxiang',sourceInstanceId:`${input.runId}/character`},'add-multiplier',points,()=>{M=M.add(points);},{kind:'always'},card,0,input.erxiangGroup?root:undefined,{reasonKey:'erxiang.handoff'});
+    if(transferred)emit('onCardScore',{sourceType:'character',sourceDefinitionId:'erxiang',sourceInstanceId:`${input.runId}/character`},'add-multiplier',transferValue,()=>{M=M.add(transferValue);},{kind:'always'},card,0,input.erxiangGroup?root:undefined,{reasonKey:'erxiang.handoff'});
     const intrinsic = enhancement('onCardScore', card, 0, root);
     edition('onCardScore', card.edition, cardSource(card), card, 0, root);
     const extra = hook('onCardScore', card, 0, root, intrinsic);
@@ -432,13 +443,13 @@ function resolveScore(input: PublicScoreInput, policy: ResolvePolicy): ScoreTrac
   if(boss?.definitionId!=='B08')switch (input.characterId) {
     case 'amo': if ((input.amoScoreTiming??'before-joker') === 'before-joker' && played.length === 1) char('multiply-multiplier', new Rational(3n), {kind:'played-count',equals:1}); break;
     case 'erxiang': if (!erxiangHandoff&&['pair','two-pair','three-kind'].includes(evaluated.type)) char('add-multiplier', new Rational(3n,2n), {kind:'hand-type-in',values:['pair','two-pair','three-kind']}); break;
-    case 'laohuan': if(laohuanFind?.multiplier)activeChar(new Rational(BigInt(laohuanFind.multiplier)),'laohuan.find'); else if (!input.laohuanTrick&&(['straight','flush','straight-flush'].includes(evaluated.type))) char('add-heat', new Rational(120n), {kind:'hand-type-in',values:['straight','flush','straight-flush']}); break;
-    case 'azao': if(azaoCharge){if(azaoCharge.multiplier)activeChar(azaoCharge.multiplier==='1.5'?new Rational(3n,2n):azaoCharge.multiplier==='2.5'?new Rational(5n,2n):new Rational(4n));}else if (input.previousHandType !== null && input.previousHandType !== evaluated.type) char('add-multiplier', new Rational(1n)); break;
-    case 'touye': if(touyeWager){if(touyeWager.multiplier)activeChar(['2','3','4'].includes(touyeWager.multiplier)?new Rational(BigInt(touyeWager.multiplier)):touyeWager.multiplier==='0.85'?new Rational(17n,20n):new Rational(23n,20n),'touye.'+touyeWager.outcome+(touyeWager.commit?'.'+touyeWager.commit.target:''));}else char('multiply-multiplier', input.wager ? (chance({n:1,d:2}) ? new Rational(2n) : new Rational(3n,4n)) : new Rational(23n,20n)); break;
-    case 'xiemu': if(xiemuBurn){if(xiemuBurn.multiplier)activeChar(xiemuBurn.multiplier===1.5?new Rational(3n,2n):new Rational(BigInt(xiemuBurn.multiplier)));}else if (input.handsBeforePlay === 1) char('multiply-multiplier', new Rational(2n)); break;
+    case 'laohuan': if(laohuanFind?.multiplier)activeChar(laohuanFindRational(laohuanFind.multiplier),'laohuan.find'); else if (!input.laohuanTrick&&(['straight','flush','straight-flush'].includes(evaluated.type))) char('add-heat', new Rational(120n), {kind:'hand-type-in',values:['straight','flush','straight-flush']}); break;
+    case 'azao': if(azaoCharge){if(azaoCharge.multiplier)activeChar(azaoMultiplierRational(azaoCharge.multiplier));}else if (input.previousHandType !== null && input.previousHandType !== evaluated.type) char('add-multiplier', new Rational(1n)); break;
+    case 'touye': if(touyeWager){if(touyeWager.multiplier)activeChar(touyeMultiplierRational(touyeWager.multiplier),'touye.'+touyeWager.outcome+(touyeWager.commit?'.'+touyeWager.commit.target:''));}else char('multiply-multiplier', input.wager ? (chance({n:1,d:2}) ? new Rational(2n) : new Rational(3n,4n)) : new Rational(23n,20n)); break;
+    case 'xiemu': if(xiemuBurn){if(xiemuBurn.multiplier)activeChar(xiemuMultiplierRational(xiemuBurn.multiplier));}else if (input.handsBeforePlay === 1) char('multiply-multiplier', new Rational(2n)); break;
   }
   hook('jokerScore');
-  const routeGrowth=routeProfile?r2RouteGrowthTrace(input.routeGrowth!,evaluated.type,input.boundedClear,input.tightBalance):undefined;
+  const routeGrowth=routeProfile?r2RouteGrowthTrace(input.routeGrowth!,evaluated.type,input.boundedClear,input.tightBalance,input.balatroMath):undefined;
   if(routeGrowth)for(const family of r2RouteFamilies(evaluated.type).filter(f=>routeGrowth.factors[f]!==undefined)){
     const value=Rational.fromJSON(routeGrowth.factors[family]!);
     emit('routeGrowth',{sourceType:'rule',sourceDefinitionId:'route-growth',sourceInstanceId:input.runId},'route-factor',value,()=>{M=M.multiply(value);},{kind:'hand-type-in',values:R2_ROUTE_HAND_TYPES[family]},undefined,0,undefined,{reasonKey:`route-growth.${family}.factor`,routeFamily:family,resourceBefore:routeGrowth.before[family],resourceAfter:routeGrowth.before[family]});
@@ -448,7 +459,7 @@ function resolveScore(input: PublicScoreInput, policy: ResolvePolicy): ScoreTrac
   deferredCharacter?.();
   if(exile?.use){
     exile.beforeScore=H.multiply(M).floor().toString();
-    const factor=input.heroBalance?3n:4n;
+    const factor=input.balatroMath?2n:input.heroBalance?3n:4n;
     exile.afterScore=(BigInt(exile.beforeScore)*factor).toString();
     emit('characterScore',character,'multiply-multiplier',new Rational(factor),()=>{M=M.multiply(new Rational(factor));},{kind:'always'},undefined,0,undefined,{reasonKey:'amo.exile'});
   }

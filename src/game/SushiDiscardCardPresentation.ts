@@ -62,7 +62,7 @@ export class SushiDiscardCardPresentation {
  private cadence=0;
  private token=0;
  private ignitionAt=0;
- private preparationFactor?:3|4;
+ private preparationFactor?:2|3|4;
 
  private readonly phases:HeroAttachmentPhases;
 
@@ -73,7 +73,7 @@ export class SushiDiscardCardPresentation {
  private sourceAlive(row:Row):boolean {const source=row.card.container,declared=row.card.visual??source.getData?.('cardBodyRoot') as Phaser.GameObjects.Container|undefined;return source.active&&(!declared||declared.active);}
  private sourceVisible(row:Row):boolean {const source=row.card.container,body=cardVisualRoot(row.card);if(!this.sourceAlive(row)||!source.visible||source.alpha<=.01||!body.visible||body.alpha<=.01)return false;for(let node:Phaser.GameObjects.Container|null=body;node;node=node.parentContainer)if(!node.active||!node.visible||node.alpha<=.01)return false;return true;}
  /** View-only K sources. The caller has already checked the real skill choice. */
- prepareKings(ids:readonly string[],factor:3|4):void {if(this.receipt)return;this.preparationFactor=factor;this.preview(ids.filter(id=>this.source(id)?.rank===13).slice(0,SUSHI_KING_ENERGY_BUDGET.targets));}
+ prepareKings(ids:readonly string[],factor:2|3|4):void {if(this.receipt)return;this.preparationFactor=factor;this.preview(ids.filter(id=>this.source(id)?.rank===13).slice(0,SUSHI_KING_ENERGY_BUDGET.targets));}
  preview(ids:readonly string[]):void {
   const root=this.root();if(!root?.active){this.clear();return;}
   if(this.receipt)return;
@@ -88,7 +88,7 @@ export class SushiDiscardCardPresentation {
   const event=trace.events.find(e=>e.sourceType==='character'&&e.sourceDefinitionId==='amo'&&e.reasonKey==='amo.exile'),receipt=event?savedSushiDiscardReceipt(trace,event.eventId):undefined;
   if(!receipt||context.signal.aborted){this.clear();return false;}
   const prepared=this.preparationFactor!==undefined;this.receipt=undefined;
-  if(prepared){const factor=Number(receipt.multiplier);if(factor!==3&&factor!==4){this.clear();return false;}this.preparationFactor=factor;this.preview(receipt.discardedIds.filter(id=>trace.cards.some(c=>c.id===id&&c.rank===13)));}
+  if(prepared){const factor=Number(receipt.multiplier);if(factor!==2&&factor!==3&&factor!==4){this.clear();return false;}this.preparationFactor=factor;this.preview(receipt.discardedIds.filter(id=>trace.cards.some(c=>c.id===id&&c.rank===13)));}
   else {this.preparationFactor=undefined;this.preview(receipt.discardedIds);}
   if(!this.rows.size)return false;this.receipt=receipt;this.phases.bind({owner:'discard',activationId:receipt.eventId,eventId:receipt.eventId,reasonKey:'amo.exile',targetIds:[...this.rows.keys()],sourceTargetIds:[...this.rows.keys()],motion:this.reduced()?'reduced':'full',context});this.phases.publish('committed');if(this.receipt!==receipt||context.signal.aborted)return false;this.ignitionAt=this.reduced()?-Infinity:this.clock;this.unbind?.();const cancel=()=>this.clear();context.signal.addEventListener('abort',cancel,{once:true});this.unbind=()=>context.signal.removeEventListener('abort',cancel);this.step(0,true);return true;
  }

@@ -14,7 +14,7 @@ import {readR2Modifiers,type Condition} from '../content/r2Schema';
 import {r2ScoringDisabledJokerIds} from '../domain/scoreR2';
 import {evaluateR2Hand} from '../domain/evaluateR2';
 import type {BuildFocus} from './BuildDirectionPreferences';
-import {isR2RouteGrowth} from '../domain/r2GroupUpgrade';
+import {isR2BalatroMath,isR2RouteGrowth} from '../domain/r2GroupUpgrade';
 import {shopRouteGrowthFacts} from './ShopRouteGrowthFacts';
 import {shopPurchaseCashFacts} from './ShopRouteRelations';
 import type {R2JokerInstance} from '../content/r2Schema';
@@ -52,6 +52,7 @@ export const SHOP_HOUSE_RECOMMENDATION_SEMANTICS='json-fnv-v1:bf164b81a7433aed';
 export const SHOP_VALUE_RECOMMENDATION_SEMANTICS='json-fnv-v1:21dcf0587210ab84';
 export const SHOP_PURCHASE_VALUE_RECOMMENDATION_SEMANTICS='json-fnv-v1:695909c67b30e242';
 export const SHOP_TARGETED_VALUE_RECOMMENDATION_SEMANTICS='json-fnv-v1:aad9cad02d2e2c9c';
+export const SHOP_BALATRO_RECOMMENDATION_SEMANTICS='json-fnv-v1:8435722f120f601b';
 const hashes=new WeakMap<object,string>();
 /** No affordability rating, RNG, future piles or stored recommendation. Cash gates use purchase cash. */
 export function shopRecommendation(state:R2RunState,offer:R2Offer,focus?:BuildFocus,sold?:R2JokerInstance):ShopRecommendation {
@@ -62,7 +63,8 @@ export function shopRecommendation(state:R2RunState,offer:R2Offer,focus?:BuildFo
  if(cash?.status==='assessed')state=cash.afterSale;
  const replacementCashRisk=cash?.status==='assessed'?shopDeferredGrowthCashRisk(cash.afterSale,offer):undefined;
  const definitions=r2JokerDefinitionsFor(state);let hash=hashes.get(definitions);if(!hash){hash=stableHash(definitions);hashes.set(definitions,hash);}
- const c2=isR2RouteGrowth(state)&&(hash===SHOP_C2_RECOMMENDATION_SEMANTICS||hash===SHOP_HOUSE_RECOMMENDATION_SEMANTICS||hash===SHOP_VALUE_RECOMMENDATION_SEMANTICS||hash===SHOP_TARGETED_VALUE_RECOMMENDATION_SEMANTICS||hash===SHOP_PURCHASE_VALUE_RECOMMENDATION_SEMANTICS);
+ const balatro=isR2BalatroMath(state);
+ const c2=isR2RouteGrowth(state)&&(hash===SHOP_C2_RECOMMENDATION_SEMANTICS||hash===SHOP_HOUSE_RECOMMENDATION_SEMANTICS||hash===SHOP_VALUE_RECOMMENDATION_SEMANTICS||hash===SHOP_TARGETED_VALUE_RECOMMENDATION_SEMANTICS||hash===SHOP_PURCHASE_VALUE_RECOMMENDATION_SEMANTICS||hash===SHOP_BALATRO_RECOMMENDATION_SEMANTICS);
  const audited=c2||hash===SHOP_RECOMMENDATION_SEMANTICS;
  const routeGrowth=c2?shopRouteGrowthFacts(state):undefined;
  const stage=state.chapter<=2?'early':state.chapter<=5?'mid':'late';
@@ -161,12 +163,12 @@ export function shopRecommendation(state:R2RunState,offer:R2Offer,focus?:BuildFo
  const fixedMultiplier=d.hooks.filter(h=>h.phase==='jokerScore'&&h.condition.kind==='always').flatMap(h=>h.operations).find(o=>o.kind==='add-multiplier');
  const groupFit=focus==='group'||groupRecord,flushFit=focus==='flush'||flushRecord,straightFit=focus==='straight';
  switch(rule){
-   case 'group-heat-c2':return result(largest<2?1:groupFit?(stage==='late'?2:3):2,'成组热度+90','含五条与同花升级牌型');
-   case 'straight-heat-growth-c2':return !straightFamilyPossible?result(1,'缺顺子成长条件','新购成长为0'):growth(straightFit||straightConcentrated||!!trace&&['straight','straight-flush'].includes(trace.handType),'顺子热度与成长','热+50 · 成长+10/上限100');
+   case 'group-heat-c2':return result(largest<2?1:groupFit?(stage==='late'?2:3):2,balatro?'成组热度+50':'成组热度+90','含五条与同花升级牌型');
+   case 'straight-heat-growth-c2':return !straightFamilyPossible?result(1,'缺顺子成长条件','新购成长为0'):growth(straightFit||straightConcentrated||!!trace&&['straight','straight-flush'].includes(trace.handType),'顺子热度与成长',balatro?'热+30 · 成长+8/上限80':'热+50 · 成长+10/上限100');
    case 'flush-family-growth-c2':return !flushFamilyPossible?result(1,'缺同花族成长条件','新购成长为0'):growth(flushFit||flushConcentrated||!!trace&&['flush-house','flush-five'].includes(trace.handType),'同花族长倍率','含同花升级 · +0.5/上限6');
    case 'route-family-add-c2':{const op=d.hooks.flatMap(h=>h.operations).find(o=>o.kind==='add-multiplier');return result(!straightFamilyPossible&&!flushFamilyPossible?1:straightReady||flushReady||flushConcentrated&&flushFamilyPossible?4:straightFit||flushFit?3:2,'顺花族加倍率'+(op?.kind==='add-multiplier'?fractionText(op.value):''),'含同花葫芦与同花五条');}
    case 'sale-keeps-coefficient-c2':return result(stage==='late'?2:potentialStages>=6?4:3,'不出售跨场成长','卖其他牌保倍率 · 下一场不成长');
-   case 'opening-discard-rescue-c2':return result(largest>=3||second>=2||straightFamilyPossible||flushFamilyPossible?3:2,'首次弃牌准备倍率','未出牌首弃 · 下手两对以上×3');
+   case 'opening-discard-rescue-c2':return result(largest>=3||second>=2||straightFamilyPossible||flushFamilyPossible?3:2,'首次弃牌准备倍率',balatro?'弃前未成两对以上 · 下手两对以上×2':'未出牌首弃 · 下手两对以上×3');
   case 'triple':return result(largest<3?1:groupReady?4:groupFit?3:2,'主手三条加倍率','需主手三条');
   case 'group-heat':return result(largest<2?1:groupFit?(stage==='late'?2:3):2,'成组基础热度','普通成组牌型');
   case 'pair-score':return result(largest<2?1:groupReady&&heldCardPayoff?4:groupFit?3:2,'同点逐牌加倍率','计分点数实际重复');
@@ -187,11 +189,11 @@ export function shopRecommendation(state:R2RunState,offer:R2Offer,focus?:BuildFo
   case 'rising-growth':return result(growthWindow&&additiveSource?3:2,'递增得分长倍率','不升分会归零');
   case 'low-score-growth':return result(2,'低分后长热度','未过关且低于目标10%');
   case 'retrigger-growth':return retriggerSource?growth(true,'重触后长倍率','需实际额外重触'):result(2,'尚缺重触来源','新购成长为0');
-  case 'diverse-coefficient':return result(stage==='late'?(qualifiedReady?3:2):groupConcentrated&&boostedGroup&&additiveSource&&growthWindow?5:qualifiedReady?4:groupFit||flushFit||straightFit?3:2,'长期相乘成长','新购×1.5 · 连续不同合格主手');
+  case 'diverse-coefficient':return result(stage==='late'?(qualifiedReady?3:2):groupConcentrated&&boostedGroup&&additiveSource&&growthWindow?5:qualifiedReady?4:groupFit||flushFit||straightFit?3:2,'长期相乘成长',balatro?'新购×1.25 · 连续不同合格主手+0.15/上限4':'新购×1.5 · 连续不同合格主手');
   case 'sale-reset-coefficient':return result(stage==='late'?2:potentialStages>=6?4:3,'不出售跨场成长','初始×1 · 出售其他重置');
   case 'last-clear-coefficient':return result(stage==='late'?2:3,'压线过关系数成长','新购×1 · 最后一手成功');
   case 'group-retrigger':return result(largest<2?1:groupConcentrated&&(boostedGroup||heldGroupPayoff)?5:groupFit||boostedGroup||heldGroupPayoff?4:2,'成组核心逐牌重触','最大原始同点组有效牌');
-  case 'house-retrigger':if(r2HouseProfile(state))return result(largest<3||second<2?1:groupConcentrated||houseRecord?4:2,'葫芦 ×2','同花葫芦 ×3');return result(largest<3||second<2?1:(groupConcentrated||houseRecord)&&boostedHouse?5:groupConcentrated||houseRecord||houseCardPayoff?4:2,'葫芦整组重触','只读葫芦或同花葫芦');
+  case 'house-retrigger':if(r2HouseProfile(state))return result(largest<3||second<2?1:groupConcentrated||houseRecord?4:2,'葫芦 ×2',balatro?'同花葫芦 ×2.5':'同花葫芦 ×3');return result(largest<3||second<2?1:(groupConcentrated||houseRecord)&&boostedHouse?5:groupConcentrated||houseRecord||houseCardPayoff?4:2,'葫芦整组重触','只读葫芦或同花葫芦');
   case 'flush-retrigger':return !flushRetriggerPossible?result(1,'缺同花重触条件','普通同花或同花顺'):result(flushReady&&(cards.some(boosted)||heldCardPayoff)?4:flushFit?3:2,'同花尾牌重触','普通同花或同花顺');
   case 'third-retrigger':return result(cards.length<3?1:heldCardPayoff||count(boosted)>=3?4:3,'第三计分牌重触','第三原始牌须有效');
   case 'even-retrigger':return result(heldCardPayoff||count(boosted)>=3?4:3,'偶数手首牌重触','每场第偶数次出牌');

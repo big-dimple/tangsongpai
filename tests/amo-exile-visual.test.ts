@@ -10,9 +10,9 @@ import {amoExileChoice} from '../src/domain/r2AmoExile';
 it('skill confirmation immediately prepares the real remainder; cancel and changed K eligibility clear it without changing the run',async()=>{
  const r=await currentHeroReceipt('amo'),run=structuredClone(r.before),before=structuredClone(run),preview=vi.fn(),prepare=vi.fn(),hint=vi.fn(),scene=Object.create(GameScene.prototype) as any;
  Object.assign(scene,{showSkillStage:vi.fn(async()=>{}),run,selectedIds:new Set(run.handOrder.slice(0,2)),amoExile:true,cardViews:[],targetAttachment:{preview,previewSushiKings:prepare},hintHeroCardBodies:hint});
- const choice=amoExileChoice(run,[...scene.selectedIds]);expect(choice.available).toBe(true);scene.syncHeroTargetAttachment();expect(prepare).toHaveBeenLastCalledWith(choice.discardedIds,3);expect(preview).not.toHaveBeenCalled();expect(hint).not.toHaveBeenCalled();
+ const choice=amoExileChoice(run,[...scene.selectedIds]);expect(choice.available).toBe(true);scene.syncHeroTargetAttachment();expect(prepare).toHaveBeenLastCalledWith(choice.discardedIds,2);expect(preview).not.toHaveBeenCalled();expect(hint).not.toHaveBeenCalled();
  scene.amoExile=false;scene.syncHeroTargetAttachment();expect(preview).toHaveBeenLastCalledWith(undefined);expect(hint).toHaveBeenLastCalledWith([],undefined);
- scene.amoExile=true;scene.selectedIds.add('spades-13');scene.syncHeroTargetAttachment();expect(prepare).toHaveBeenLastCalledWith(amoExileChoice(run,[...scene.selectedIds]).discardedIds,3);expect(prepare.mock.lastCall![0]).not.toContain('spades-13');
+ scene.amoExile=true;scene.selectedIds.add('spades-13');scene.syncHeroTargetAttachment();expect(prepare).toHaveBeenLastCalledWith(amoExileChoice(run,[...scene.selectedIds]).discardedIds,2);expect(prepare.mock.lastCall![0]).not.toContain('spades-13');
  scene.selectedIds=new Set(['spades-13','hearts-13']);scene.syncHeroTargetAttachment();expect(amoExileChoice(run,[...scene.selectedIds]).available).toBe(false);
  expect(prepare).toHaveBeenCalledTimes(2);expect(preview.mock.calls).toEqual([[undefined],[undefined]]);expect(run).toEqual(before);
 });

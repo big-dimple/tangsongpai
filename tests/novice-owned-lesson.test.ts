@@ -175,15 +175,16 @@ describe('owned-card lesson follows saved, real actions',()=>{
   const {run}=await firstShop('107');await purchaseFirst(run);openNoviceOwnedLesson(run.state,run.journal,guide(run));
   await send(run,{type:'LeaveShop'});await send(run,{type:'EnterStage'});
   await send(run,{type:'PlayHand',selectedIds:['clubs-6','spades-6']});expect(guide(run)?.step).toBe('skill');
-  if(run.state.phase==='await-input'){
-   let pair:string[]|undefined;
-   for(let attempt=0;attempt<4&&!pair;attempt++){
-    const ranks=new Map<number,string[]>();
-    for(const id of run.state.handOrder){const rank=run.state.deckInstances.find(c=>c.id===id)!.rank;ranks.set(rank,[...(ranks.get(rank)??[]),id]);}
-    pair=[...ranks.values()].find(ids=>ids.length>=2)?.slice(0,2);
-    if(!pair)await send(run,{type:'DiscardHand',selectedIds:run.state.handOrder.slice(0,5)});
+  // Build a flush before triggering Liu E skill so the skill hand clears stage 2 while guide is still in skill-practice.
+  while(run.state.phase==='await-input'){
+   const bySuit=new Map<string,string[]>();for(const id of run.state.handOrder){const s=run.state.deckInstances.find(c=>c.id===id)!.suit;bySuit.set(s,[...(bySuit.get(s)??[]),id]);}
+   const bestSuit=[...bySuit.values()].sort((a,b)=>b.length-a.length)[0]??[];
+   if(bestSuit.length>=5){
+    const pick=bestSuit.slice(0,5),top=[...pick].sort((a,b)=>run.state.deckInstances.find(c=>c.id===b)!.rank-run.state.deckInstances.find(c=>c.id===a)!.rank)[0];
+    await send(run,{type:'PlayHand',selectedIds:pick,erxiangTargetId:top});break;
    }
-   expect(pair).toBeDefined();await send(run,{type:'PlayHand',selectedIds:pair!,erxiangTargetId:pair![0]});
+   if(run.state.stage!.discardsLeft>0){await send(run,{type:'DiscardHand',selectedIds:run.state.handOrder.filter(id=>!bestSuit.includes(id)).slice(0,5)});continue;}
+   await send(run,{type:'PlayHand',selectedIds:run.state.handOrder.slice(0,5)});
   }
   expect(run.state.phase).toBe('stage-cleared');await send(run,{type:'OpenShop'});
   expect(['skill','skill-practice']).toContain(guide(run)?.step);expect(lesson(run)).toBeUndefined();

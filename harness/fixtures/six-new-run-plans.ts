@@ -5,6 +5,7 @@ import {evaluateR2Hand} from '../../src/domain/evaluateR2';
 import {touyeChoice} from '../../src/game/TouyeWagerCopy';
 import {prepareBossSuitRescueAction} from '../../src/domain/r2BossSuitRescue';
 import {laohuanFindGroups} from '../../src/domain/r2LaohuanFind';
+import {xiemuTiersFor} from '../../src/domain/r2XiemuBurn';
 export const SIX_HEROES=['amo','erxiang','azao','xiemu','touye','laohuan'] as const;
 type Hero=typeof SIX_HEROES[number];
 const modeConfig={mode:'standard',difficulty:0,challengeId:null,programsEnabled:true} as const;
@@ -39,7 +40,7 @@ export function sixNewRunPlan(hero:Hero):SixNewRunPlan {
         const action:Action={type:'PlayHand',selectedIds:ids},next=sixSend(state,action);if(next.phase==='stage-cleared'){winner=action;state=next;break;}
       }
       if(!winner)continue;prep.push(winner,{type:'OpenShop'},{type:'LeaveShop'},{type:'EnterStage'});state=enter(sixSend(state,{type:'OpenShop'}));
-      const ids=twoPair(state);if(!ids||state.gold<8)continue;skill.push({type:'PlayHand',selectedIds:ids,xiemuBurn:8});
+      const ids=twoPair(state),burn=xiemuTiersFor(state)[1].cost;if(!ids||state.gold<burn)continue;skill.push({type:'PlayHand',selectedIds:ids,xiemuBurn:burn});
     }else if(hero==='touye'){
       const ids=state.handOrder.slice(0,5),choice=touyeChoice(state,ids).choices.find(c=>c.target==='two-pair'&&c.available);if(!choice)continue;
       const action:Action={type:'DiscardHand',selectedIds:ids,touyeBet:{target:'two-pair',snapshotToken:touyeChoice(state,ids).snapshotToken}},after=sixSend(state,action),main=twoPair(after);if(!main)continue;

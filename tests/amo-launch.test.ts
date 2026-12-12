@@ -52,10 +52,10 @@ describe('normal new-game policy and exact retry creation',()=>{
  it('selector copy shares new-game policy without changing legacy or other character definitions',()=>{
   const amo=characterForNewRun('amo');expect(amo.passiveName).toBe('贬谪');
   expect(amo.buildTip).not.toMatch(/单张|Lv3|高牌升级/);expect(amo.buildTip).toContain('弃掉余牌');
-  expect(amo.passiveDescription).toContain('仅当次、本关一次');expect(amo.passiveDescription).toContain('本次出牌最终得分 ×3');
+  expect(amo.passiveDescription).toContain('仅当次、本关一次');expect(amo.passiveDescription).toContain('本次出牌最终得分 ×2');
   expect(characterForNewRun('azao').passiveDescription).toContain('重复合格牌也可释放');
   expect(characterForNewRun('xiemu').passiveName).toBe('赏赐');
-  expect(characterForNewRun('xiemu').passiveDescription).toContain('付4／8／12／16金');
+  expect(characterForNewRun('xiemu').passiveDescription).toContain('付5／10／15／20金');
   expect(getCharacter('xiemu').passiveDescription).toContain('最后可用出牌');
   expect(characterForNewRun('laohuan').passiveDescription).toContain('多看最多2张');
   expect(characterForNewRun('touye').passiveDescription).toContain('手里已有目标牌型也可押');
@@ -65,7 +65,7 @@ describe('normal new-game policy and exact retry creation',()=>{
   expect(getCharacter('laohuan').passiveDescription).toContain('额外 +120');
   expect(getCharacter('amo').buildTip).toContain('单张');
   expect(characterForNewRun('erxiang').passiveName).toBe('垂帘听政');
-  expect(characterForNewRun('erxiang').passiveDescription).toContain('本手参与计分的同点牌，每次计分时');
+  expect(characterForNewRun('erxiang').passiveDescription).toContain('将该牌普通点数的一半（向上取整，1–6点）从热度改加到倍率');
   expect(getCharacter('erxiang').passiveDescription).toBe('对子、两对、三条的倍率 +1.5。');
  });
 });

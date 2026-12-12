@@ -1,6 +1,7 @@
 import {stageScoreBands} from './StageScoreMeter';
 import {usesErxiangGroup} from '../domain/r2ErxiangHandoff';
-import {usesLaohuanFind,laohuanFindGroups} from '../domain/r2LaohuanFind';
+import {isR2BalatroMath} from '../domain/r2GroupUpgrade';
+import {usesLaohuanFind,laohuanFindGroups,laohuanFindMultiplier} from '../domain/r2LaohuanFind';
 import {pcHeroKey,PC_HERO_COMPOSITION} from './PcHeroArt';
 import {beginPaperTransition} from './PaperTransition';
 import {previewR2Hand,type ScorePreview} from '../domain/scoreR2';
@@ -1752,7 +1753,7 @@ export class GameScene extends Phaser.Scene {
     if(!this.ready||this.presentation||this.run.phase!=='await-input')return;
     this.handInput?.cancel();this.view.cancelInteraction();this.candidateGhost=undefined;
     const context=r2ScoreContext(this.run,this.hand,[]),mods=readR2Modifiers(this.run.jokers,this.jokerDefinitions);
-    this.dialog.open('牌型规则',(this.assistProfile?ASSIST_AI_EXPLANATION+'\n'+ASSIST_EXPLANATION+'\n\n':'')+AI_HAND_POLICY+'\n\n'+handRuleReference(this.run.handLevels,{fourStraight:!!(context.handRules?.fourStraight||mods.fourStraight),fourFlush:!!(context.handRules?.fourFlush||mods.fourFlush)},this.run),[{label:'看当前手牌怎么凑',primary:true,run:()=>this.inspectCandidates()}],{effectBody:'凑成牌型后，计分牌点数加进热度，最后热度×倍率。',cards:handTypeRuleCards(this.run.handLevels,{fourStraight:!!(context.handRules?.fourStraight||mods.fourStraight),fourFlush:!!(context.handRules?.fourFlush||mods.fourFlush)}),collapseRules:true,rulesLabel:'计分顺序与完整规则'});attachFirstChapterGuide(this.run,()=>this.render());
+    this.dialog.open('牌型规则',(this.assistProfile?ASSIST_AI_EXPLANATION+'\n'+ASSIST_EXPLANATION+'\n\n':'')+AI_HAND_POLICY+'\n\n'+handRuleReference(this.run.handLevels,{fourStraight:!!(context.handRules?.fourStraight||mods.fourStraight),fourFlush:!!(context.handRules?.fourFlush||mods.fourFlush)},this.run),[{label:'看当前手牌怎么凑',primary:true,run:()=>this.inspectCandidates()}],{effectBody:'凑成牌型后，计分牌点数加进热度，最后热度×倍率。',cards:handTypeRuleCards(this.run.handLevels,{fourStraight:!!(context.handRules?.fourStraight||mods.fourStraight),fourFlush:!!(context.handRules?.fourFlush||mods.fourFlush)},undefined,this.run),collapseRules:true,rulesLabel:'计分顺序与完整规则'});attachFirstChapterGuide(this.run,()=>this.render());
   }
   private inspectBossSuitRescue():void {
     if(!this.ready||this.presentation||document.hidden)return;
@@ -2079,9 +2080,11 @@ export class GameScene extends Phaser.Scene {
     const groups=facts?laohuanFindGroups(this.hand,facts.activeScoringIds,state.stage?.laohuanFindBatch??[]):[];
     const enabled=r2RunModeConfig(state).characterAbilityEnabled&&state.stage?.boss?.definitionId!=='B08'&&!state.stage?.laohuanFindUsed;
     const valid=()=>this.ready&&!this.presentation&&this.run===state&&JSON.stringify([...this.selectedIds])===selection;
-    const choices=groups.map(g=>({label:`${rankLabel(g.rank)} · ${g.ids.length}张 · ×${Math.min(4,g.ids.length)}`,primary:this.laohuanFindRank===g.rank,disabled:!enabled,run:()=>{if(!valid())return;this.laohuanFindRank=g.rank;this.dialog.close();this.refreshSelection();}}));
+    const balatro=isR2BalatroMath(state);
+    const choices=groups.map(g=>({label:`${rankLabel(g.rank)} · ${g.ids.length}张 · ×${laohuanFindMultiplier(g.ids.length,balatro)}`,primary:this.laohuanFindRank===g.rank,disabled:!enabled,run:()=>{if(!valid())return;this.laohuanFindRank=g.rank;this.dialog.close();this.refreshSelection();}}));
     if(this.laohuanFindRank!==null)choices.push({label:'取消本手寻得',primary:false,disabled:false,run:()=>{if(!valid())return;this.laohuanFindRank=null;this.dialog.close();this.refreshSelection();}});
-    const modal=this.dialog.open('辛弃疾 · 寻得','下一手用至少两张刚换来的同点牌计分，就可选寻得：2／3／4张及以上分别×2／×3／×4，每场一次。例如刚换来两张8并用它们组成对子，可选×2。只能选数量最多的同点组；并列时自己选一组。再次弃牌或下一手出牌后，之前换的牌不再算。',choices,{summaryBody:enabled?'请选择本手最大同点组':'本场寻得已用或角色能力停用',effectBody:groups.length?'选择并列最大组之一；确认出牌才消耗次数。':'当前选牌未满足条件；仍可正常出牌。',closeLabel:'返回选牌'});fitHeroSkillDialog(modal);
+    const tierText=balatro?'×1.5／×2／×2.5':'×2／×3／×4',pairText=balatro?'×1.5':'×2';
+    const modal=this.dialog.open('辛弃疾 · 寻得',`下一手用至少两张刚换来的同点牌计分，就可选寻得：2／3／4张及以上分别${tierText}，每场一次。例如刚换来两张8并用它们组成对子，可选${pairText}。只能选数量最多的同点组；并列时自己选一组。再次弃牌或下一手出牌后，之前换的牌不再算。`,choices,{summaryBody:enabled?'请选择本手最大同点组':'本场寻得已用或角色能力停用',effectBody:groups.length?'选择并列最大组之一；确认出牌才消耗次数。':'当前选牌未满足条件；仍可正常出牌。',closeLabel:'返回选牌'});fitHeroSkillDialog(modal);
   }
   private inspectTouye():void {
     if(this.pendingTouye){this.inspectTouyeTargets([...this.selectedIds]);return;}

@@ -1,10 +1,10 @@
-import {isR2AmoExile,isR2AmoBalance,isR2AmoKing} from './r2GroupUpgrade';
+import {isR2AmoExile,isR2AmoBalance,isR2AmoKing,isR2BalatroMath} from './r2GroupUpgrade';
 import {r2RunModeConfig} from '../content/r2Modes';
 import type {R2RunState} from './r2Run';
 import {r2SelectionFacts,type R2SelectionInput} from './r2SelectionFacts';
 
 export const usesAmoExile=(s:{characterId?:unknown;contentVersion?:unknown;contentHash?:unknown})=>s.characterId==='amo'&&isR2AmoExile(s);
-export const amoExileMultiplier=(s:{contentVersion?:unknown;contentHash?:unknown}):3|4=>isR2AmoBalance(s)?3:4;
+export const amoExileMultiplier=(s:{contentVersion?:unknown;contentHash?:unknown}):2|3|4=>isR2BalatroMath(s)?2:isR2AmoBalance(s)?3:4;
 export const amoExileRequiresKing=isR2AmoKing;
 export interface AmoExileIntent {use:boolean;beforeUsed:boolean}
 export interface AmoExileTrace extends AmoExileIntent {afterUsed:boolean;discardedIds:string[];beforeScore:string|null;afterScore:string|null}

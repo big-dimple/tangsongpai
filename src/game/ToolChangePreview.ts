@@ -3,7 +3,7 @@ import type {PlayingCard} from '../cards/types';
 import {R2_ENHANCEMENTS,type R2ToolDefinition} from '../content/r2Tools';
 import {HAND_LABELS} from '../content/handLabels';
 import type {R2HandType} from '../domain/evaluateR2';
-import {R2_BASE_SCORES} from '../domain/scoreR2';
+import {r2BaseScores} from '../domain/scoreR2';
 import {Rational} from '../domain/rational';
 import {cardSpecialText,editionLabel} from './r2ToolInfo';
 import {renderToolCard} from './CandidateCardPreview';
@@ -24,8 +24,8 @@ export function toolCardChange(tool:R2ToolDefinition,card:PlayingCard):CardChang
  if(after&&operation.kind!=='copy-card'&&JSON.stringify(before)===JSON.stringify(after))label='不变';
  return {before,after,label,note};
 }
-export function handLevelFacts(type:R2HandType,level:number):{level:number;heat:number;mult:string} {
- const [heat,mult,heatStep,multStep]=R2_BASE_SCORES[type];
+export function handLevelFacts(type:R2HandType,level:number,balatroMath=false):{level:number;heat:number;mult:string} {
+ const [heat,mult,heatStep,multStep]=r2BaseScores(balatroMath)[type];
  return {level,heat:heat+heatStep*(level-1),mult:rationalText(Rational.fromJSON(mult).add(Rational.fromJSON(multStep).multiply(new Rational(BigInt(level-1)))))};
 }
 export function rationalText(value:Rational):string {
@@ -33,8 +33,8 @@ export function rationalText(value:Rational):string {
  if(value.n*100n%value.d===0n){const hundredths=value.n*100n/value.d;return `${hundredths/100n}.${String(hundredths%100n).padStart(2,'0')}`.replace(/0+$/,'');}
  return `${value.n}/${value.d}`;
 }
-export function handLevelChangeText(type:R2HandType,before:number,after:number):string {
- const a=handLevelFacts(type,before),b=handLevelFacts(type,after);
+export function handLevelChangeText(type:R2HandType,before:number,after:number,balatroMath=false):string {
+ const a=handLevelFacts(type,before,balatroMath),b=handLevelFacts(type,after,balatroMath);
  return `${HAND_LABELS[type]} · Lv.${before} → ${after}\n基础热度 ${a.heat} → ${b.heat}；基础倍率 ${a.mult} → ${b.mult}`;
 }
 export function renderCardChange(host:HTMLElement,change:CardChange,index:number):void {
@@ -44,9 +44,9 @@ export function renderCardChange(host:HTMLElement,change:CardChange,index:number
  pair.setAttribute('aria-label',cardSpecialText(change.before)+' → '+(change.after?cardSpecialText(change.after):'永久删除'));
  const note=document.createElement('small');note.textContent=!change.after?'':change.note;row.append(caption,pair,note);pair.append(before,arrow,after);host.append(row);
 }
-export function renderHandChange(host:HTMLElement,type:R2HandType,before:number,after:number):void {
+export function renderHandChange(host:HTMLElement,type:R2HandType,before:number,after:number,balatroMath=false):void {
  const row=document.createElement('article'),name=document.createElement('strong'),pair=document.createElement('div');row.className='tool-change-level';name.textContent=HAND_LABELS[type]+' · 基础数值';pair.className='tool-change-level-pair';
- for(const [index,level] of [before,after].entries()){const facts=handLevelFacts(type,level),side=document.createElement('div');if(index){const arrow=document.createElement('span');arrow.textContent='→';pair.append(arrow);}const heading=document.createElement('b'),detail=document.createElement('span');heading.textContent=(index?'使用后':'当前')+` Lv.${level}`;detail.textContent=`热度 ${facts.heat} · 倍率 ${facts.mult}`;side.append(heading,detail);pair.append(side);}
+ for(const [index,level] of [before,after].entries()){const facts=handLevelFacts(type,level,balatroMath),side=document.createElement('div');if(index){const arrow=document.createElement('span');arrow.textContent='→';pair.append(arrow);}const heading=document.createElement('b'),detail=document.createElement('span');heading.textContent=(index?'使用后':'当前')+` Lv.${level}`;detail.textContent=`热度 ${facts.heat} · 倍率 ${facts.mult}`;side.append(heading,detail);pair.append(side);}
  row.append(name,pair);host.append(row);
 }
 

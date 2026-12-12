@@ -415,9 +415,9 @@ describe('in-run subtle non-blocking hints (table & shop)',()=>{
     expect(hasUnusedHeroSkill(azao)?.heroName).toBe('文成公主');
 
     const xiemu=enterStage(makeRun('xiemu',{seed:'skill-xiemu'}));
-    xiemu.stage!.handsLeft=1;xiemu.gold=3;
-    expect(hasUnusedHeroSkill(xiemu)).toBeUndefined(); // below 4-gold min tier
-    xiemu.gold=4;
+    xiemu.stage!.handsLeft=1;xiemu.gold=4;
+    expect(hasUnusedHeroSkill(xiemu)).toBeUndefined(); // below 5-gold min tier
+    xiemu.gold=5;
     expect(hasUnusedHeroSkill(xiemu)?.heroName).toBe('花蕊夫人');
 
     const amo=enterStage(makeRun('amo',{seed:'skill-amo'}));

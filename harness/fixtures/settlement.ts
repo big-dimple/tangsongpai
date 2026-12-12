@@ -1,4 +1,4 @@
-import {isR2CoreBuild,isR2TightBalance,r2HouseProfile} from '../../src/domain/r2GroupUpgrade';
+import {isR2BalatroMath,isR2CoreBuild,isR2TightBalance,r2HouseProfile} from '../../src/domain/r2GroupUpgrade';
 import {lockR2ChapterTargets} from '../../src/domain/r2Chapter';
 import {createRun,type R2RunState} from '../../src/domain/run';
 import {R2_ROUTE_GROWTH_VERSION,R2_ROUTE_GROWTH_HASH} from '../../src/domain/r2GroupUpgrade';
@@ -28,9 +28,9 @@ export function settlementReady(kind:'ordinary'|'chain'|'million'|'billion'|'lon
  state.gold=80;
  const ids=kind==='ordinary'||kind==='boss-loss'?['c04']:['c04','f10','e08','a06'];
  state.jokers=ids.map((id,index)=>r2CreateJoker(id,'controlled/settlement/source/'+index,8,'none',state));
- state.jokers[0].growth.heat={n:'100',d:'1'};
+ state.jokers[0].growth.heat=isR2BalatroMath(state)?{n:'80',d:'1'}:{n:'100',d:'1'};
  if(kind==='long'){state.jokers[3].growth.coefficient={n:'1000000',d:'1'};}
- if(isR2CoreBuild(state))state.chapterTargetPlan=lockR2ChapterTargets(state.chapter,state.tourMode,state.difficulty,state.boss,isR2TightBalance(state));
+ if(isR2CoreBuild(state))state.chapterTargetPlan=lockR2ChapterTargets(state.chapter,state.tourMode,state.difficulty,state.boss,isR2TightBalance(state),isR2BalatroMath(state));
  state=energySend(state,{type:'EnterStage'});
  if(kind==='boss-loss'){
   const stageEntry=state;
@@ -70,7 +70,7 @@ export function dualRouteSettlementReady(){
 export function supportSettlementReady(){
  let state=createRun({seed:'settlement-e11-current',runId:'controlled/settlement/e11-current',characterId:'amo',rulesVersion:'r2',r2Identity:newRunIdentity('amo','group'),openingRoute:'group',modeConfig:{mode:'standard',difficulty:0,challengeId:null,programsEnabled:false}});
  state=energySend(state,{type:'LeaveShop'});state.jokers=[r2CreateJoker('e11','controlled/e11',8,'none',state)];state.jokers[0].growth.coefficient={n:'13',d:'10'};
- state.handLevels['full-house']=4;state=energySend(state,{type:'EnterStage'});
+ state.handLevels['full-house']=4;state.handLevels['three-kind']=2;state=energySend(state,{type:'EnterStage'});
  const ids=['spades-13','hearts-13','clubs-13','spades-9','hearts-9'];state.handOrder=[...ids,...state.deckInstances.map(c=>c.id).filter(id=>!ids.includes(id)).slice(0,state.handOrder.length-ids.length)];state.drawPile=state.deckInstances.map(c=>c.id).filter(id=>!state.handOrder.includes(id));
  return {state,action:{type:'PlayHand' as const,selectedIds:ids}};
 }

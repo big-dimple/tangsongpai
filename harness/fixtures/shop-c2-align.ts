@@ -27,7 +27,7 @@ export function shopC2Send(s:R2RunState,action:Action){
 }
 /** Four actual domain clears from controlled public power; no invented saved ledger. */
 export function shopC2EarnedHistory(){
- let s=shopC2Fixture(['b10']);s.jokers[0].growth.heat={n:'100',d:'1'};
+ let s=shopC2Fixture(['b10']);s.jokers[0].growth.heat={n:'80',d:'1'};
  const ids=['spades-9','hearts-9','clubs-9','spades-10','hearts-10'];for(const id of ids)s.deckInstances.find(c=>c.id===id)!.enhancement='multiplier-paper';
  const commands:Command[]=[],clears:{command:Command;before:R2RunState;after:R2RunState}[]=[];
  const send=(a:Action)=>{const before=a.type==='PlayHand'?structuredClone(s):undefined,r=shopC2Send(s,a);s=r.state;commands.push(r.command);if(before)clears.push({command:r.command,before,after:structuredClone(s)});};

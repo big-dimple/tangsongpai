@@ -61,8 +61,8 @@ describe('committed single-hand one-shot aura cue',()=>{
       expect(cue(trace,event,false,'250')).toEqual({rootId:trace.rootId,eventId:event.eventId,kind:'overkill-two-x',tier:2});
     }
 
-    const receipt=await currentHeroReceipt('erxiang'),handoff=receipt.trace.events.filter(e=>e.reasonKey==='erxiang.handoff').at(-1)!;
-    expect(firstScoreHighMultiplierCue(receipt.trace,false,receipt.trace.finalScore)).toEqual({rootId:receipt.trace.rootId,eventId:handoff.eventId,kind:'one-shot',tier:1});
+    const receipt=await currentHeroReceipt('erxiang'),crossing=receipt.trace.events.filter(e=>e.phase==='onCardScore').at(-1)!;
+    expect(firstScoreHighMultiplierCue(receipt.trace,false,receipt.trace.finalScore)).toEqual({rootId:receipt.trace.rootId,eventId:crossing.eventId,kind:'one-shot',tier:1});
     const loss=await currentHeroReceipt('touye',true);
     expect(cue(loss.trace,loss.cue!.event,false,'400')).toBeUndefined();
 

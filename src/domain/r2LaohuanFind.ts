@@ -1,9 +1,20 @@
 import type {PlayingCard} from '../cards/types';
 import {isR2LaohuanFind} from './r2GroupUpgrade';
+import {Rational} from './rational';
 
 export const usesLaohuanFind=(s:{characterId?:unknown;contentVersion?:unknown;contentHash?:unknown})=>s.characterId==='laohuan'&&isR2LaohuanFind(s);
+export type LaohuanFindMultiplier=1.5|2|2.5|3|4;
 export interface LaohuanFindIntent {batchIds:readonly string[];beforeUsed:boolean;rank:number|null}
-export interface LaohuanFindTrace {batchIds:string[];beforeUsed:boolean;rank:number|null;activeIds:string[];multiplier:2|3|4|null;afterUsed:boolean}
+export interface LaohuanFindTrace {batchIds:string[];beforeUsed:boolean;rank:number|null;activeIds:string[];multiplier:LaohuanFindMultiplier|null;afterUsed:boolean}
+export function laohuanFindMultiplier(count:number,balatro=false):LaohuanFindMultiplier {
+ if(balatro)return count>=4?2.5:count===3?2:1.5;
+ return Math.min(4,count) as 2|3|4;
+}
+export function laohuanFindRational(m:LaohuanFindMultiplier):Rational {
+ if(m===1.5)return new Rational(3n,2n);
+ if(m===2.5)return new Rational(5n,2n);
+ return new Rational(BigInt(m));
+}
 /** Only actual retained instances and currently active scoring cards count. */
 export function laohuanFindGroups(cards:readonly PlayingCard[],activeIds:readonly string[],batchIds:readonly string[]) {
  const groups=new Map<PlayingCard['rank'],string[]>();
@@ -11,11 +22,11 @@ export function laohuanFindGroups(cards:readonly PlayingCard[],activeIds:readonl
  const maximum=Math.max(0,...[...groups.values()].map(ids=>ids.length));
  return maximum<2?[]:[...groups].filter(([,ids])=>ids.length===maximum).map(([rank,ids])=>({rank,ids}));
 }
-export function laohuanFindStep(cards:readonly PlayingCard[],activeIds:readonly string[],intent:LaohuanFindIntent,enabled:boolean):LaohuanFindTrace {
+export function laohuanFindStep(cards:readonly PlayingCard[],activeIds:readonly string[],intent:LaohuanFindIntent,enabled:boolean,balatro=false):LaohuanFindTrace {
  if(!intent||!Array.isArray(intent.batchIds)||new Set(intent.batchIds).size!==intent.batchIds.length||intent.batchIds.some(id=>typeof id!=='string'||!id)||typeof intent.beforeUsed!=='boolean'||intent.rank!==null&&(!Number.isInteger(intent.rank)||intent.rank<2||intent.rank>14))throw Error('invalid-laohuan-find');
  const group=intent.rank===null?undefined:laohuanFindGroups(cards,activeIds,intent.batchIds).find(g=>g.rank===intent.rank);
  if(intent.rank!==null&&(!enabled||intent.beforeUsed||!group))throw Error('laohuan-find-unavailable');
- return {batchIds:[...intent.batchIds],beforeUsed:intent.beforeUsed,rank:intent.rank,activeIds:group?.ids??[],multiplier:group?(Math.min(4,group.ids.length) as 2|3|4):null,afterUsed:intent.beforeUsed||!!group};
+ return {batchIds:[...intent.batchIds],beforeUsed:intent.beforeUsed,rank:intent.rank,activeIds:group?.ids??[],multiplier:group?laohuanFindMultiplier(group.ids.length,balatro):null,afterUsed:intent.beforeUsed||!!group};
 }
 
 import {stableHash} from './hash';

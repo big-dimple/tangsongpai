@@ -22,19 +22,19 @@ function arranged(identity=id()){
  return {state:s,incoming,discard:['spades-2','clubs-3','diamonds-4'],held:hand.slice(0,4)};
 }
 describe('秦琼多张新牌倍率',()=>{
- it.each([[1,'2'],[2,'3'],[3,'4']] as const)('%i 张实际新牌有效计分 → ×%s', (n,m)=>{
+ it.each([[1,'1.5',{n:'3',d:'2'}],[2,'2',{n:'2',d:'1'}],[3,'2.5',{n:'5',d:'2'}]] as const)('%i 张实际新牌有效计分 → ×%s', (n,m,frac)=>{
   const f=arranged(),s=touyeSend(f.state,touyeBet(f.state,f.discard,'flush'));
   const play=[...f.incoming.slice(0,n),...f.held.slice(0,5-n)],before=structuredClone(s),hand=s.handOrder.map(id=>s.deckInstances.find(c=>c.id===id)!),context=r2ScoreContext(s,hand,play);
   const preview=previewR2Hand({rulesVersion:'r2',runId:s.runId,rootId:'preview',hand,selectedIds:play,disabledIds:s.stage!.disabledIds,jokers:s.jokers,definitions:r2JokerDefinitionsFor(s),handLevels:s.handLevels,playIndex:1,handsBeforePlay:4,previousHandType:null,wager:false,...context});
   expect(touyeChoice(s,play).status).toContain(`换来的${n}张牌计分 ×${m}`);
   const cmd=touyeCommand(s,{type:'PlayHand',selectedIds:play}),r=applyCommand(s,cmd);expect(r.ok).toBe(true);if(!r.ok)return;const t=r.state.lastTrace!;
   expect(t.touyeWager).toMatchObject({outcome:'won',multiplier:m,core:{activeNewIds:f.incoming.slice(0,n)}});expect(t.finalScore).toBe(preview.scoreRange.minimum);
-  const event=t.events.find(e=>e.sourceDefinitionId==='touye')!;expect(event.value.n).toBe(m);expect(t.events.indexOf(event)).toBe(t.events.findIndex(e=>e.phase==='finalScore')-1);
+  const event=t.events.find(e=>e.sourceDefinitionId==='touye')!;expect(event.value).toEqual(frac);expect(t.events.indexOf(event)).toBe(t.events.findIndex(e=>e.phase==='finalScore')-1);
   expect(savedTouyeWager(t,r.state)).toContain(`换来的${n}张牌计分 ×${m}`);expect(savedBenefit(r.state,t,event)?.effect).toContain(`换来的牌计分${n}张`);
   expect(readCheckpoint(makeCheckpoint(r.state,[cmd])).ok).toBe(true);expect(applyCommand(r.state,cmd)).toMatchObject({ok:true,duplicate:true});expect(s).toEqual(before);
  });
  it('未押保留原时点；目标错误或零新有效仍×0.85',()=>{
-  const f=arranged(),plain=touyeSend(f.state,{type:'PlayHand',selectedIds:f.held.slice(0,2)});expect(plain.lastTrace!.touyeWager?.multiplier).toBe('1.15');
+  const f=arranged(),plain=touyeSend(f.state,{type:'PlayHand',selectedIds:f.held.slice(0,2)});expect(plain.lastTrace!.touyeWager?.multiplier).toBe('1.05');
   const p=touyeSend(f.state,touyeBet(f.state,f.discard,'flush')),commit=p.stage!.touyeWager!.commit!;
   expect(touyeWagerStep('pair',commit,true,f.incoming,true,true)).toMatchObject({outcome:'lost',multiplier:'0.85',core:{lossReason:'target'}});
   expect(touyeWagerStep('flush',commit,true,[],true,true)).toMatchObject({outcome:'lost',multiplier:'0.85',core:{lossReason:'new-core'}});
@@ -43,14 +43,14 @@ describe('秦琼多张新牌倍率',()=>{
  it('旧身份和新身份相同换牌不改变牌序或随机流',()=>{
   const old=arranged(oldIdentity()),fresh=arranged(),a=touyeSend(old.state,touyeBet(old.state,old.discard,'flush')),b=touyeSend(fresh.state,touyeBet(fresh.state,fresh.discard,'flush'));
   expect(b.handOrder).toEqual(a.handOrder);expect(b.drawPile).toEqual(a.drawPile);expect(b.rng).toEqual(a.rng);
-  const ids=[...fresh.incoming,...fresh.held.slice(0,2)],x=touyeSend(a,{type:'PlayHand',selectedIds:ids}),y=touyeSend(b,{type:'PlayHand',selectedIds:ids});expect(x.lastTrace!.touyeWager!.multiplier).toBe('2');expect(y.lastTrace!.touyeWager!.multiplier).toBe('4');expect(readCheckpoint(makeCheckpoint(x,[])).ok).toBe(true);
+  const ids=[...fresh.incoming,...fresh.held.slice(0,2)],x=touyeSend(a,{type:'PlayHand',selectedIds:ids}),y=touyeSend(b,{type:'PlayHand',selectedIds:ids});expect(x.lastTrace!.touyeWager!.multiplier).toBe('2');expect(y.lastTrace!.touyeWager!.multiplier).toBe('2.5');expect(readCheckpoint(makeCheckpoint(x,[])).ok).toBe(true);
  });
  it('保存失败不重复押注和出牌，重试保留同一补牌证明',async()=>{
   const f=arranged();let slots:SaveSlots={revision:1,current:makeCheckpoint(f.state,[]),previous:null},fail=true;
   const store:SaveStore={read:async()=>slots,commit:async(revision,cp,previous)=>{if(fail)throw Error('injected');slots={revision:revision+1,current:cp,previous};return slots.revision;}};
   const run=SavedRun.restore(store,slots),before=structuredClone(run.state);expect(await run.dispatch(touyeBet(run.state,f.discard,'flush'))).toMatchObject({ok:false,code:'save-failed'});expect(run.state).toEqual(before);fail=false;expect((await run.retry()).ok).toBe(true);
   const committed=structuredClone(run.state),proof=structuredClone(committed.stage!.touyeWager!.commit);fail=true;expect(await run.dispatch({type:'PlayHand',selectedIds:[...f.incoming,...f.held.slice(0,2)]})).toMatchObject({ok:false,code:'save-failed'});expect(run.state).toEqual(committed);
-  fail=false;const result=await run.retry();expect(result.ok).toBe(true);expect(run.state.stage!.touyeWager!.commit).toEqual(proof);expect(run.state.lastTrace?.touyeWager?.multiplier).toBe('4');expect(SavedRun.restore(store,slots).state).toEqual(run.state);expect(await run.submit(run.journal.at(-1)!)).toMatchObject({ok:true,duplicate:true});
+  fail=false;const result=await run.retry();expect(result.ok).toBe(true);expect(run.state.stage!.touyeWager!.commit).toEqual(proof);expect(run.state.lastTrace?.touyeWager?.multiplier).toBe('2.5');expect(SavedRun.restore(store,slots).state).toEqual(run.state);expect(await run.submit(run.journal.at(-1)!)).toMatchObject({ok:true,duplicate:true});
  });
 });
 

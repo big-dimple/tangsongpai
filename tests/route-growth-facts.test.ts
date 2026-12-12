@@ -74,7 +74,7 @@ describe('C2 route source facts against independent current stage evidence',()=>
  });
  it('keeps the actual prior rule source after a shop sale and reads the changed rules in the next stage',()=>{
   let s=createRun({seed:'route-rule-shop',runId:'rule-shop',characterId:'amo',rulesVersion:'r2',r2Identity:newRunIdentity('amo','group'),openingRoute:'group'});
-  s.jokers=[r2CreateJoker('c08','four-straight',4,undefined,s)];s=send(send(s,{type:'LeaveShop'}),{type:'EnterStage'});
+  s.jokers=[r2CreateJoker('c08','four-straight',4,undefined,s)];s.handLevels.straight=2;s=send(send(s,{type:'LeaveShop'}),{type:'EnterStage'});
   const first=['spades-2','hearts-3','clubs-4','diamonds-5'];s=send(arrange(s,first),{type:'PlayHand',selectedIds:first});expect(s.lastTrace!.handType).toBe('straight');
   expect(s.phase).toBe('stage-cleared');
   const sources=structuredClone(s.stage!.routeGrowth!.sources);s=send(send(s,{type:'OpenShop'}),{type:'SellJoker',instanceId:'four-straight'});expect(s.jokers).toEqual([]);expect(round(s).stage!.routeGrowth!.sources).toEqual(sources);

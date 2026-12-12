@@ -41,7 +41,7 @@ it('keeps the real discard saving/effect interval quiet, then shows its saved ta
 it('keeps settling through the saved score presentation, then returns to the actual settled state',async()=>{
  const f=fixture(),pending=touyeSend(f.state,touyeBet(f.state,f.discard,f.target)),s=setup(pending,f.play),effect=deferred();s.presentTrace.mockReturnValue(effect.promise);
  const work=s.playSelected(true);expectQuiet(s,'settling','结算中');await vi.waitFor(()=>expect(s.presentTrace).toHaveBeenCalledOnce());expectQuiet(s,'settling','结算中');
- expect(s.run).toEqual(touyeSend(pending,{type:'PlayHand',selectedIds:f.play}));expect(s.run.phase).toBe('stage-cleared');effect.resolve();await work;expect(s.touyeSkillPhase).toBeUndefined();expect(s.heroActionButton.getData('abilityState')).toBe('used');expect(s.heroActionButton.getData('skillStatus').text).toBe('已用');
+ expect(s.run).toEqual(touyeSend(pending,{type:'PlayHand',selectedIds:f.play}));expect(s.run.lastTrace?.touyeWager?.outcome).toBe('won');effect.resolve();await work;expect(s.touyeSkillPhase).toBeUndefined();expect(s.heroActionButton.getData('abilityState')).toBe('used');expect(s.heroActionButton.getData('skillStatus').text).toBe('已用');
 });
 
 it.each(['discard','play'] as const)('clears %s phase after failed or duplicate dispatch without changing the saved run',async kind=>{

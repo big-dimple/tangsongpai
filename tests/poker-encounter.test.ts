@@ -37,8 +37,8 @@ describe('normal-run poker polychrome encounter',()=>{
   }
  });
  it('shares the actual shop quota in both directions; a refresh cannot reopen it or the opportunity',()=>{
-  const s=pokerEncounterFixture().state,paid=pokerStep(s,buy(s)).state;expect(()=>pokerStep(paid,{type:'PracticeHand',handType:'pair',expectedLevel:4,shopSeq:s.shop!.basicChoice!.shopSeq})).toThrow('basic-choice-consumed');
-  const practiced=pokerStep(s,{type:'PracticeHand',handType:'pair',expectedLevel:4,shopSeq:s.shop!.basicChoice!.shopSeq}).state;expect(()=>pokerStep(practiced,buy(practiced))).toThrow();
+  const s=pokerEncounterFixture().state,paid=pokerStep(s,buy(s)).state;expect(()=>pokerStep(paid,{type:'PracticeHand',handType:'pair',expectedLevel:s.handLevels.pair!,shopSeq:s.shop!.basicChoice!.shopSeq})).toThrow('basic-choice-consumed');
+  const practiced=pokerStep(s,{type:'PracticeHand',handType:'pair',expectedLevel:s.handLevels.pair!,shopSeq:s.shop!.basicChoice!.shopSeq}).state;expect(()=>pokerStep(practiced,buy(practiced))).toThrow();
   const again=pokerStep(paid,{type:'RerollShop'}).state;expect(()=>pokerStep(again,buy(again))).toThrow();expect(currentPokerOpportunity(again)!.status).toBe('purchased');
  });
  it('requires no free tool slot; native copy and repeated scoring preserve/read the existing edition without a second grant',()=>{

@@ -1,23 +1,23 @@
 import {usesErxiangGroup} from '../domain/r2ErxiangHandoff';
 import {usesTouyeScaling} from '../domain/r2TouyeWager';
 import {isR2XiemuRevision} from '../domain/r2GroupUpgrade';
-import {usesLaohuanFind,laohuanFindStep,validLaohuanFindProof,findProofRetained,type LaohuanFindTrace,type LaohuanFindProof} from '../domain/r2LaohuanFind';
+import {usesLaohuanFind,laohuanFindStep,laohuanFindRational,validLaohuanFindProof,findProofRetained,type LaohuanFindTrace,type LaohuanFindProof} from '../domain/r2LaohuanFind';
 import {usesBossSuitRescue,bossSuitRescueQualified,bossSuitDisabledCards} from '../domain/r2BossSuitRescue';
 import {r2RunModeConfig} from '../content/r2Modes';
 import {usesAmoExile,amoExileFacts,type AmoExileTrace} from '../domain/r2AmoExile';
 import {isR2AmoExile,isR2HeroBalance,isR2XiemuBalance,isR2AmoKing,isR2XiemuFrequent} from '../domain/r2GroupUpgrade';
 import {assertRouteGrowthTrace} from './routeGrowthTrace';
-import {isR2CoreBuild,isR2TightBalance} from '../domain/r2GroupUpgrade';
+import {isR2CoreBuild,isR2TightBalance,isR2BalatroMath} from '../domain/r2GroupUpgrade';
 import {r2StageClearBaseGold,r2ProgramGoldAmount} from '../domain/r2Shop';
 import {r2PracticeBasePriceFor} from '../domain/r2Practice';
 import {isR2BoundedClear,isR2RouteGrowth,isR2ActiveMultTiming} from '../domain/r2GroupUpgrade';
 import {validR2RouteHistory,type R2RouteHistory} from '../domain/r2RouteGrowth';
 import {usesErxiangHandoff,erxiangHandoffLimit,erxiangHandoffStep,ordinaryCardPoints,type ErxiangHandoffTrace} from '../domain/r2ErxiangHandoff';
 import {isR2ToolSupply} from '../domain/r2GroupUpgrade';
-import {usesTouyeWager,usesTouyeNewCore,validTouyeCommit,touyeWagerStep,TOUYE_TARGETS,type TouyeCommit,type TouyeWagerTrace} from '../domain/r2TouyeWager';
+import {usesTouyeWager,usesTouyeNewCore,validTouyeCommit,touyeWagerStep,touyeMultiplierRational,TOUYE_TARGETS,type TouyeCommit,type TouyeWagerTrace} from '../domain/r2TouyeWager';
 import {usesLaohuanRefill,laohuanRefillRepeats} from '../domain/r2LaohuanRefill';
-import {usesXiemuBurn,xiemuBurnStep,xiemuInterest,xiemuTiersFor,xiemuBurnTiers,type XiemuBurnTrace} from '../domain/r2XiemuBurn';
-import {usesAzaoCharge,validAzaoCharge,azaoChargeStep,type AzaoCharge,type AzaoChargeTrace} from '../domain/r2AzaoCharge';
+import {usesXiemuBurn,xiemuBurnStep,xiemuInterest,xiemuTiersFor,xiemuBurnTiers,xiemuMultiplierRational,type XiemuBurnTrace} from '../domain/r2XiemuBurn';
+import {usesAzaoCharge,validAzaoCharge,azaoChargeStep,azaoMultiplierRational,type AzaoCharge,type AzaoChargeTrace} from '../domain/r2AzaoCharge';
 import {assertGroupTraceExecutions} from './groupTraceExecutions';
 import {hasR2ComboGrowthContract,isR2GroupUpgrade,hasR2GroupUpgradeContract,isR2RouteStarter,R2_ROUTE_STARTERS} from '../domain/r2GroupUpgrade';
 import {R2_GROUP_UPGRADE_IDS} from '../content/r2GroupUpgradeJokers';
@@ -154,7 +154,7 @@ function touyeCommit(value:unknown,enhancements:boolean,newCore=false):void {
  if(newCore){const p=record(c.refill,['handLimit','handAfter','refilledIds']);integer(p.handLimit,1,14);uniqueIds(p.handAfter,14);uniqueIds(p.refilledIds,14);}
  const rules=record(c.rules,['fourStraight','fourFlush']);bool(rules.fourStraight);bool(rules.fourFlush);if(!validTouyeCommit(c as unknown as TouyeCommit,newCore))fail('invalid-save-touye-commit');
 }
-function trace(value:unknown,context:{identity:{contentVersion?:unknown;contentHash?:unknown};tightBalance:boolean;bossSuitRescue:boolean;erxiangTwo:boolean;erxiangGroup:boolean;amoExileKing:boolean;xiemuFrequent:boolean;xiemuRevised:boolean;heroBalance:boolean;boundedClear:boolean;activeMultTiming:boolean;erxiang:boolean;touye:boolean;newTouye:boolean;touyeScaling:boolean;laohuan:boolean;laohuanFind:boolean;xiemu:boolean;azao:boolean;phase:R2RunState['phase'];routeGrowth?:R2RouteHistory;group:boolean;combo:boolean;definitions:ReturnType<typeof r2JokerDefinitionsFor>;runId:string;characterId:string;amoScoreTiming:'before-joker'|'after-joker'|'assist-v1'|'exile-v1';discoveredHands:readonly string[];levels:R2RunState['handLevels'];stage:R2RunState['stage'];stageIndex:number;config:R2ModeConfig;program:R2ProgramState|null;usage:R2RunState['chapterHandUsage'];liveJokerIds?:readonly string[];liveJokers?:readonly R2JokerInstance[];settledGold?:number}):void {
+function trace(value:unknown,context:{identity:{contentVersion?:unknown;contentHash?:unknown};balatroMath:boolean;tightBalance:boolean;bossSuitRescue:boolean;erxiangTwo:boolean;erxiangGroup:boolean;amoExileKing:boolean;xiemuFrequent:boolean;xiemuRevised:boolean;heroBalance:boolean;boundedClear:boolean;activeMultTiming:boolean;erxiang:boolean;touye:boolean;newTouye:boolean;touyeScaling:boolean;laohuan:boolean;laohuanFind:boolean;xiemu:boolean;azao:boolean;phase:R2RunState['phase'];routeGrowth?:R2RouteHistory;group:boolean;combo:boolean;definitions:ReturnType<typeof r2JokerDefinitionsFor>;runId:string;characterId:string;amoScoreTiming:'before-joker'|'after-joker'|'assist-v1'|'exile-v1';discoveredHands:readonly string[];levels:R2RunState['handLevels'];stage:R2RunState['stage'];stageIndex:number;config:R2ModeConfig;program:R2ProgramState|null;usage:R2RunState['chapterHandUsage'];liveJokerIds?:readonly string[];liveJokers?:readonly R2JokerInstance[];settledGold?:number}):void {
   if(value===null)return;
   const R2_JOKERS=context.definitions,combo=context.combo,group=context.group,routeProfile=context.routeGrowth!==undefined;
   const stage=context.stage;if(!stage)return fail('invalid-save-trace-stage');
@@ -304,7 +304,7 @@ function trace(value:unknown,context:{identity:{contentVersion?:unknown;contentH
       if(!active.includes(target)||amount.d!==1n||amount.n<0n||total>SCORE_LIMITS.extraRetriggers)fail('invalid-save-group-retrigger-budget');cardRetriggers.set(target,total);
     }
     if(comboSource&&!validatedEdition){
-      const allowed:Record<string,readonly string[]>={a06:['read-coefficient','multiply-coefficient'],f10:['rescue-multiplier','consume-rescue'],d12:['add-gold-per-held'],e04:['add-gold-per-capital']};
+      const allowed:Record<string,readonly string[]>={a06:['read-coefficient','multiply-coefficient','add-coefficient'],f10:['rescue-multiplier','consume-rescue'],d12:['add-gold-per-held'],e04:['add-gold-per-capital']};
       if(!allowed[sourceJoker!.definitionId].includes(e.operation as string)||e.rootEventId!==e.eventId||e.phase==='jokerScore'&&finalSeen)fail('invalid-save-combo-body-operation');
     }
     if(adaptedJoker&&!validatedEdition&&!comboSource){
@@ -426,35 +426,46 @@ function trace(value:unknown,context:{identity:{contentVersion?:unknown;contentH
       }
     }
     if((Object.hasOwn(e,'growthBefore')||Object.hasOwn(e,'growthAfter'))&&e.operation!=='add-coefficient'&&!(combo&&e.operation==='multiply-coefficient'))fail('invalid-save-growth-operation');
-    if(combo&&sourceJoker?.definitionId==='a06'&&['read-coefficient','multiply-coefficient'].includes(e.operation as string)){
+    if(combo&&sourceJoker?.definitionId==='a06'&&['read-coefficient','multiply-coefficient','add-coefficient'].includes(e.operation as string)){
       const source=sourceJoker,qualified=AMO_ASSIST_TYPES.includes(t.handType as R2HandType),key=source.instanceId+'/'+e.operation;
       if(e.sourceType!=='joker'||e.targetCardId!==undefined||e.retriggerDepth!==0||comboEvents.has(key))fail('invalid-save-combo-coefficient-source');comboEvents.add(key);
       const current=coefficients.get(source.instanceId)!;
+      const a06Def=R2_JOKERS.find(d=>d.id==='a06')!;
       if(e.operation==='read-coefficient'){
         if(!qualified||e.phase!=='jokerScore'||amount.compare(current)!==0||Object.hasOwn(e,'growthBefore')||Object.hasOwn(e,'resourceBefore'))fail('invalid-save-combo-coefficient-read');
         const before=e.before as {H:unknown;M:unknown},after=e.after as {H:unknown;M:unknown};
         if(Rational.fromJSON(before.H).compare(Rational.fromJSON(after.H))||Rational.fromJSON(before.M).multiply(amount).compare(Rational.fromJSON(after.M)))fail('invalid-save-combo-coefficient-read');
         coefficientReads.add(source.instanceId);
       }else{
-        const previous=bossContext.previousHandType as R2HandType|null,cap=new Rational(1000000n),raw=current.multiply(new Rational(23n,20n)),expected=raw.compare(cap)>0?cap:raw;
-        if(!qualified||previous===null||!AMO_ASSIST_TYPES.includes(previous)||previous===t.handType||source.counters!.alternationUsed||e.phase!=='afterHand'||!finalSeen||e.resourceBefore!==0||e.resourceAfter!==1||amount.compare(new Rational(23n,20n)))fail('invalid-save-combo-coefficient-growth');
+        const writer=a06Def.hooks.find(h=>h.phase==='afterHand')?.operations[0];
+        const previous=bossContext.previousHandType as R2HandType|null;
+        if(!writer||(writer.kind!=='multiply-coefficient-once'&&writer.kind!=='add-coefficient-once'))return fail('invalid-save-combo-coefficient-growth');
+        if(!qualified||previous===null||!AMO_ASSIST_TYPES.includes(previous)||previous===t.handType||source.counters!.alternationUsed||e.phase!=='afterHand'||!finalSeen||e.resourceBefore!==0||e.resourceAfter!==1)fail('invalid-save-combo-coefficient-growth');
+        const isAdd=writer.kind==='add-coefficient-once';
+        if(isAdd!==(e.operation==='add-coefficient'))fail('invalid-save-combo-coefficient-growth');
+        const cap=Rational.fromJSON(writer.cap),step=Rational.fromJSON(writer.value);
+        const raw=isAdd?current.add(step):current.multiply(step),expected=raw.compare(cap)>0?cap:raw;
+        const expectedAmount=isAdd?expected.add(current.multiply(new Rational(-1n))):step;
+        if(amount.compare(expectedAmount))fail('invalid-save-combo-coefficient-growth');
         fraction(e.growthBefore);fraction(e.growthAfter);unchanged(e.before,e.after);
         if(Rational.fromJSON(e.growthBefore).compare(current)||Rational.fromJSON(e.growthAfter).compare(expected))fail('invalid-save-combo-coefficient-growth');
         coefficients.set(source.instanceId,expected);coefficientChanges.add(source.instanceId);
       }
-      const hook=R2_JOKERS.find(d=>d.id==='a06')!.hooks.find(h=>h.phase===e.phase)!;
+      const hook=a06Def.hooks.find(h=>h.phase===e.phase)!;
       if(stableHash(e.visibleCondition)!==stableHash(hook.condition)||e.reasonKey!==`a06.${e.operation}`)fail('invalid-save-combo-coefficient-condition');
     }else if(e.operation==='multiply-coefficient')fail('invalid-save-combo-coefficient-source');
     if(e.operation==='rescue-multiplier'||e.operation==='consume-rescue'){
       const key=e.sourceInstanceId+'/'+e.operation;
       if(!combo||e.sourceType!=='joker'||sourceJoker?.definitionId!=='f10'||!sourceJoker.counters?.rescueArmed||comboEvents.has(key)||e.targetCardId!==undefined||e.retriggerDepth!==0)fail('invalid-save-combo-rescue-source');comboEvents.add(key);
+      const f10Hook=R2_JOKERS.find(d=>d.id==='f10')!.hooks.find(h=>h.phase===e.phase)!;
       if(e.operation==='rescue-multiplier'){
-        if(e.phase!=='jokerScore'||!AMO_ASSIST_TYPES.includes(t.handType as R2HandType)||amount.compare(new Rational(3n))||Object.hasOwn(e,'resourceBefore'))fail('invalid-save-combo-rescue-score');
+        const rescueOp=f10Hook.operations.find(o=>o.kind==='rescue-multiplier');
+        const expectedRescue=rescueOp?.kind==='rescue-multiplier'?Rational.fromJSON(rescueOp.value):new Rational(3n);
+        if(e.phase!=='jokerScore'||!AMO_ASSIST_TYPES.includes(t.handType as R2HandType)||amount.compare(expectedRescue)||Object.hasOwn(e,'resourceBefore'))fail('invalid-save-combo-rescue-score');
         const before=e.before as {H:unknown;M:unknown},after=e.after as {H:unknown;M:unknown};
         if(Rational.fromJSON(before.H).compare(Rational.fromJSON(after.H))||Rational.fromJSON(before.M).multiply(amount).compare(Rational.fromJSON(after.M)))fail('invalid-save-combo-rescue-score');
       }else{if(e.phase!=='afterHand'||!finalSeen||amount.compare(new Rational(1n))||e.resourceBefore!==1||e.resourceAfter!==0)fail('invalid-save-combo-rescue-consume');unchanged(e.before,e.after);}
-      const hook=R2_JOKERS.find(d=>d.id==='f10')!.hooks.find(h=>h.phase===e.phase)!;
-      if(stableHash(e.visibleCondition)!==stableHash(hook.condition)||e.reasonKey!==`f10.${e.operation}`)fail('invalid-save-combo-rescue-condition');
+      if(stableHash(e.visibleCondition)!==stableHash(f10Hook.condition)||e.reasonKey!==`f10.${e.operation}`)fail('invalid-save-combo-rescue-condition');
     }
     if(e.operation==='add-gold-per-held'||e.operation==='add-gold-per-capital'){
       const id=e.operation==='add-gold-per-held'?'d12':'e04',key=e.sourceInstanceId+'/'+e.operation;
@@ -611,16 +622,17 @@ function trace(value:unknown,context:{identity:{contentVersion?:unknown;contentH
     if(x.use){
       if(context.amoExileKing&&!discarded.some(id=>cardSources.get(id)?.rank===13))fail('invalid-save-exile-king');
       score(x.beforeScore);score(x.afterScore);const e=roles[0],index=(events as ScoreEvent[]).indexOf(e);
-      if(x.beforeUsed||!context.config.characterAbilityEnabled||boss?.definitionId==='B08'||!discarded.length||held.length||index!==(events as ScoreEvent[]).findIndex(e=>e.phase==='finalScore')-1||e.phase!=='characterScore'||e.operation!=='multiply-multiplier'||e.reasonKey!=='amo.exile'||e.value.n!==(context.heroBalance?'3':'4')||e.value.d!=='1'||e.targetCardId!==undefined||e.retriggerDepth!==0||e.rootEventId!==e.eventId||stableHash(e.visibleCondition)!==stableHash({kind:'always'})||Rational.fromJSON(e.before.H).multiply(Rational.fromJSON(e.before.M)).floor().toString()!==x.beforeScore||(BigInt(x.beforeScore!)*(context.heroBalance?3n:4n)).toString()!==x.afterScore||t.finalScore!==x.afterScore)fail('invalid-save-exile-source');
+      const exileFactor=context.balatroMath?2n:context.heroBalance?3n:4n;
+      if(x.beforeUsed||!context.config.characterAbilityEnabled||boss?.definitionId==='B08'||!discarded.length||held.length||index!==(events as ScoreEvent[]).findIndex(e=>e.phase==='finalScore')-1||e.phase!=='characterScore'||e.operation!=='multiply-multiplier'||e.reasonKey!=='amo.exile'||e.value.n!==String(exileFactor)||e.value.d!=='1'||e.targetCardId!==undefined||e.retriggerDepth!==0||e.rootEventId!==e.eventId||stableHash(e.visibleCondition)!==stableHash({kind:'always'})||Rational.fromJSON(e.before.H).multiply(Rational.fromJSON(e.before.M)).floor().toString()!==x.beforeScore||(BigInt(x.beforeScore!)*exileFactor).toString()!==x.afterScore||t.finalScore!==x.afterScore)fail('invalid-save-exile-source');
     }else if(discarded.length||x.beforeScore!==null||x.afterScore!==null)fail('invalid-save-exile-unused');
   }
   if(context.laohuanFind){
     const saved=record(t.laohuanFind,['batchIds','beforeUsed','rank','activeIds','multiplier','afterUsed']) as unknown as LaohuanFindTrace;
-    uniqueIds(saved.batchIds,14);uniqueIds(saved.activeIds,5);bool(saved.beforeUsed);bool(saved.afterUsed);oneOf(saved.multiplier,[null,2,3,4]);if(saved.rank!==null)integer(saved.rank,2,14);
-    const expected=laohuanFindStep(t.cards as PlayingCard[],active,saved,context.config.characterAbilityEnabled&&boss?.definitionId!=='B08');
+    uniqueIds(saved.batchIds,14);uniqueIds(saved.activeIds,5);bool(saved.beforeUsed);bool(saved.afterUsed);oneOf(saved.multiplier,context.balatroMath?[null,1.5,2,2.5]:[null,2,3,4]);if(saved.rank!==null)integer(saved.rank,2,14);
+    const expected=laohuanFindStep(t.cards as PlayingCard[],active,saved,context.config.characterAbilityEnabled&&boss?.definitionId!=='B08',context.balatroMath);
     if(stableHash(expected)!==stableHash(saved)||stage.laohuanFindUsed!==saved.afterUsed||stage.playIndex===1&&saved.beforeUsed)fail('invalid-save-laohuan-find-transition');
     const roles=(events as ScoreEvent[]).filter(e=>e.sourceType==='character');if(roles.length!==(saved.multiplier?1:0))fail('invalid-save-laohuan-find-events');
-    if(saved.multiplier){const e=roles[0],index=(events as ScoreEvent[]).indexOf(e),factor=new Rational(BigInt(saved.multiplier));
+    if(saved.multiplier){const e=roles[0],index=(events as ScoreEvent[]).indexOf(e),factor=laohuanFindRational(saved.multiplier);
       if(index!==(events as ScoreEvent[]).findIndex(v=>v.phase==='finalScore')-1||e.phase!=='characterScore'||e.operation!=='multiply-multiplier'||e.reasonKey!=='laohuan.find'||e.targetCardId!==undefined||e.retriggerDepth!==0||e.rootEventId!==e.eventId||stableHash(e.visibleCondition)!==stableHash({kind:'always'})||Rational.fromJSON(e.value).compare(factor)||Rational.fromJSON(e.before.H).compare(Rational.fromJSON(e.after.H))||Rational.fromJSON(e.before.M).multiply(factor).compare(Rational.fromJSON(e.after.M)))fail('invalid-save-laohuan-find-event');
     }
   }
@@ -628,7 +640,7 @@ function trace(value:unknown,context:{identity:{contentVersion?:unknown;contentH
     const saved=record(t.erxiangHandoff,['targetId','beforeUsed','points','afterUsed']) as unknown as ErxiangHandoffTrace;
     bool(saved.beforeUsed);bool(saved.afterUsed);integer(saved.points,0,11);if(saved.targetId!==null)text(saved.targetId);
     const enabled=context.config.characterAbilityEnabled&&boss?.definitionId!=='B08';
-    const expected=erxiangHandoffStep(t.handType as R2HandType,t.cards as PlayingCard[],active,boss?r2OrdinarySuppression(boss,stage.index,t.cards as PlayingCard[],played):[],{targetId:saved.targetId,beforeUsed:saved.beforeUsed},enabled);
+    const expected=erxiangHandoffStep(t.handType as R2HandType,t.cards as PlayingCard[],active,boss?r2OrdinarySuppression(boss,stage.index,t.cards as PlayingCard[],played):[],{targetId:saved.targetId,beforeUsed:saved.beforeUsed},enabled,context.balatroMath);
     if(stableHash(expected)!==stableHash(saved)||(context.erxiangTwo?(stage.erxiangHandoffUses!<(saved.targetId===null?0:1)||saved.beforeUsed!==((stage.erxiangHandoffUses!-(saved.targetId===null?0:1))>=2)||stage.erxiangHandoffUsed!==(stage.erxiangHandoffUses===2)):stage.erxiangHandoffUsed!==saved.afterUsed)||stage.playIndex===1&&saved.beforeUsed||!enabled&&saved.beforeUsed)fail('invalid-save-erxiang-transition');
     const roles=(events as ScoreEvent[]).filter(e=>e.sourceType==='character');
     if(context.erxiangGroup){
@@ -643,22 +655,22 @@ function trace(value:unknown,context:{identity:{contentVersion?:unknown;contentH
     const roles=(events as ScoreEvent[]).filter(e=>e.sourceType==='character');if(roles.length!==(saved.targetId===null?0:1))fail('invalid-save-erxiang-events');
     if(saved.targetId!==null){
       const e=roles[0],index=(events as ScoreEvent[]).indexOf(e),previous=(events as ScoreEvent[])[index-1],card=cardSources.get(saved.targetId)!;
-      const value=new Rational(BigInt(saved.points));
-      if(e.phase!=='onCardScore'||e.operation!=='add-multiplier'||e.reasonKey!=='erxiang.handoff'||e.targetCardId!==saved.targetId||e.retriggerDepth!==0||e.rootEventId!==e.eventId||stableHash(e.visibleCondition)!==stableHash({kind:'always'})||Rational.fromJSON(e.value).compare(value)||Rational.fromJSON(e.before.H).compare(Rational.fromJSON(e.after.H))||Rational.fromJSON(e.before.M).add(value).compare(Rational.fromJSON(e.after.M))||!previous||previous.sourceType!=='card'||previous.sourceDefinitionId!==`rank-${card.rank}`||previous.targetCardId!==saved.targetId||previous.retriggerDepth!==0||previous.operation!=='add-heat'||previous.value.n!=='0'||stableHash(previous.before)!==stableHash(previous.after)||stableHash(previous.after)!==stableHash(e.before))fail('invalid-save-erxiang-event');
+      const value=new Rational(BigInt(saved.points)),kept=new Rational(BigInt(ordinaryCardPoints(card)-saved.points));
+      if(e.phase!=='onCardScore'||e.operation!=='add-multiplier'||e.reasonKey!=='erxiang.handoff'||e.targetCardId!==saved.targetId||e.retriggerDepth!==0||e.rootEventId!==e.eventId||stableHash(e.visibleCondition)!==stableHash({kind:'always'})||Rational.fromJSON(e.value).compare(value)||Rational.fromJSON(e.before.H).compare(Rational.fromJSON(e.after.H))||Rational.fromJSON(e.before.M).add(value).compare(Rational.fromJSON(e.after.M))||!previous||previous.sourceType!=='card'||previous.sourceDefinitionId!==`rank-${card.rank}`||previous.targetCardId!==saved.targetId||previous.retriggerDepth!==0||previous.operation!=='add-heat'||Rational.fromJSON(previous.value).compare(kept)||Rational.fromJSON(previous.before.H).add(kept).compare(Rational.fromJSON(previous.after.H))||Rational.fromJSON(previous.before.M).compare(Rational.fromJSON(previous.after.M))||stableHash(previous.after)!==stableHash(e.before))fail('invalid-save-erxiang-event');
     }
     }
   }
   if(context.xiemu){
     const b=record(t.xiemuBurn,['cost','goldBefore','goldAfter','beforeUsed','afterUsed','multiplier']);
-    integer(b.goldBefore);integer(b.goldAfter);bool(b.beforeUsed);bool(b.afterUsed);oneOf(b.cost,[0,...xiemuBurnTiers(context.heroBalance,context.xiemuFrequent,context.xiemuRevised,context.tightBalance).map(t=>t.cost)]);oneOf(b.multiplier,[null,...xiemuBurnTiers(context.heroBalance,context.xiemuFrequent,context.xiemuRevised,context.tightBalance).map(t=>t.multiplier)]);
+    integer(b.goldBefore);integer(b.goldAfter);bool(b.beforeUsed);bool(b.afterUsed);oneOf(b.cost,[0,...xiemuBurnTiers(context.heroBalance,context.xiemuFrequent,context.xiemuRevised,context.tightBalance,context.balatroMath).map(t=>t.cost)]);oneOf(b.multiplier,[null,...xiemuBurnTiers(context.heroBalance,context.xiemuFrequent,context.xiemuRevised,context.tightBalance,context.balatroMath).map(t=>t.multiplier)]);
     const burn=b as unknown as XiemuBurnTrace,enabled=context.config.characterAbilityEnabled&&boss?.definitionId!=='B08';
-    if(stableHash(xiemuBurnStep(t.handType as R2HandType,burn,enabled,context.heroBalance,context.xiemuFrequent,context.xiemuRevised,context.tightBalance))!==stableHash(burn)||stage.playIndex===1&&burn.beforeUsed||!enabled&&burn.beforeUsed)fail('invalid-save-xiemu-transition');
+    if(stableHash(xiemuBurnStep(t.handType as R2HandType,burn,enabled,context.heroBalance,context.xiemuFrequent,context.xiemuRevised,context.tightBalance,context.balatroMath))!==stableHash(burn)||stage.playIndex===1&&burn.beforeUsed||!enabled&&burn.beforeUsed)fail('invalid-save-xiemu-transition');
     if(stage.xiemuBurnUsed!==burn.afterUsed)fail('invalid-save-xiemu-live');
     if(successfulStage&&burn.goldAfter+(t.goldDelta as number)!==clearCapital)fail('invalid-save-xiemu-capital');
     const roles=(events as ScoreEvent[]).filter(e=>e.sourceType==='character'),multipliers=roles.filter(e=>e.phase==='characterScore'),interest=roles.filter(e=>e.phase==='onStageClear');
     const expectedInterest=successfulStage&&context.config.characterAbilityEnabled?xiemuInterest(clearCapital!):0;
     if(multipliers.length!==(burn.cost?1:0)||interest.length!==(expectedInterest?1:0)||roles.length!==multipliers.length+interest.length)fail('invalid-save-xiemu-events');
-    if(burn.cost){const e=multipliers[0],factor=burn.multiplier===1.5?new Rational(3n,2n):new Rational(BigInt(burn.multiplier!)),index=(events as ScoreEvent[]).indexOf(e);
+    if(burn.cost){const e=multipliers[0],factor=xiemuMultiplierRational(burn.multiplier!),index=(events as ScoreEvent[]).indexOf(e);
       if(e.operation!=='multiply-multiplier'||e.reasonKey!=='xiemu.multiply-multiplier'||e.retriggerDepth!==0||e.rootEventId!==e.eventId||e.targetCardId!==undefined||stableHash(e.visibleCondition)!==stableHash({kind:'always'})||Rational.fromJSON(e.value).compare(factor)||Rational.fromJSON(e.before.H).compare(Rational.fromJSON(e.after.H))||Rational.fromJSON(e.before.M).multiply(factor).compare(Rational.fromJSON(e.after.M))||(context.activeMultTiming?index!==(events as ScoreEvent[]).findIndex(v=>v.phase==='finalScore')-1:(events as ScoreEvent[]).some((v,i)=>v.phase==='jokerScore'&&i<index)||index>=(events as ScoreEvent[]).findIndex(v=>v.phase==='finalScore')))fail('invalid-save-xiemu-burn-event');
     }
     if(expectedInterest){const e=interest[0];if(e.operation!=='add-gold'||e.reasonKey!=='xiemu.add-gold'||e.goldBeforeRewards!==clearCapital||Rational.fromJSON(e.value).compare(new Rational(BigInt(expectedInterest)))||e.retriggerDepth!==0||e.rootEventId!==e.eventId||e.targetCardId!==undefined||stableHash(e.visibleCondition)!==stableHash({kind:'always'})||Rational.fromJSON(e.before.H).compare(Rational.fromJSON(e.after.H))||Rational.fromJSON(e.before.M).compare(Rational.fromJSON(e.after.M)))fail('invalid-save-xiemu-interest');}
@@ -666,12 +678,12 @@ function trace(value:unknown,context:{identity:{contentVersion?:unknown;contentH
   if(context.touye){
     const wager=record(t.touyeWager,['commit','outcome','multiplier',...(context.newTouye?['core']:[])]);if(wager.commit!==null)touyeCommit(wager.commit,context.config.enhancementsAllowed,context.newTouye);
     if(context.newTouye){const core=record(wager.core,['contract','activeNewIds','lossReason']);if(core.contract!=='new-core-v1')fail('invalid-save-touye-core-contract');uniqueIds(core.activeNewIds,14);oneOf(core.lossReason,[null,'target','new-core']);}
-    oneOf(wager.outcome,['ordinary','won','lost','disabled']);oneOf(wager.multiplier,[null,'1.15','2',...(context.touyeScaling?['3','4']:[]),'0.85']);
-    const saved=wager as unknown as TouyeWagerTrace,enabled=context.config.characterAbilityEnabled&&boss?.definitionId!=='B08',expected=touyeWagerStep(t.handType as R2HandType,saved.commit,enabled,sets.activeScoringIds as string[],context.newTouye,context.touyeScaling);
+    oneOf(wager.outcome,['ordinary','won','lost','disabled']);oneOf(wager.multiplier,context.balatroMath?[null,'1.05','1.5','2','2.5','0.85']:[null,'1.15','2',...(context.touyeScaling?['3','4']:[]),'0.85']);
+    const saved=wager as unknown as TouyeWagerTrace,enabled=context.config.characterAbilityEnabled&&boss?.definitionId!=='B08',expected=touyeWagerStep(t.handType as R2HandType,saved.commit,enabled,sets.activeScoringIds as string[],context.newTouye,context.touyeScaling,context.balatroMath);
     const current=stage.touyeWager!,traceCommit=current.resolution==='played'&&current.commit?.duePlayIndex===stage.playIndex?current.commit:null;
     if(stableHash(saved)!==stableHash(expected)||stableHash(saved.commit)!==stableHash(traceCommit))fail('invalid-save-touye-transition');
     const roles=(events as ScoreEvent[]).filter(e=>e.sourceType==='character');if(roles.length!==(enabled?1:0))fail('invalid-save-touye-events');
-    if(enabled){const e=roles[0],factor=['2','3','4'].includes(saved.multiplier??'')?new Rational(BigInt(saved.multiplier!)):saved.multiplier==='0.85'?new Rational(17n,20n):new Rational(23n,20n),index=(events as ScoreEvent[]).indexOf(e),reason='touye.'+saved.outcome+(saved.commit?'.'+saved.commit.target:'');
+    if(enabled){const e=roles[0],factor=touyeMultiplierRational(saved.multiplier!),index=(events as ScoreEvent[]).indexOf(e),reason='touye.'+saved.outcome+(saved.commit?'.'+saved.commit.target:'');
       if(e.phase!=='characterScore'||e.operation!=='multiply-multiplier'||e.reasonKey!==reason||e.retriggerDepth!==0||e.rootEventId!==e.eventId||e.targetCardId!==undefined||stableHash(e.visibleCondition)!==stableHash({kind:'always'})||Rational.fromJSON(e.value).compare(factor)||Rational.fromJSON(e.before.H).compare(Rational.fromJSON(e.after.H))||Rational.fromJSON(e.before.M).multiply(factor).compare(Rational.fromJSON(e.after.M))||(context.activeMultTiming&&saved.commit?index!==(events as ScoreEvent[]).findIndex(v=>v.phase==='finalScore')-1:(events as ScoreEvent[]).some((v,i)=>v.phase==='jokerScore'&&i<index)||index>=(events as ScoreEvent[]).findIndex(v=>v.phase==='finalScore')))fail('invalid-save-touye-event');
     }
   }
@@ -680,13 +692,13 @@ function trace(value:unknown,context:{identity:{contentVersion?:unknown;contentH
     if(!validAzaoCharge(charge.before)||!validAzaoCharge(charge.after)||typeof charge.release!=='boolean')fail('invalid-save-azao-trace');
     const saved=charge as unknown as AzaoChargeTrace,enabled=context.config.characterAbilityEnabled&&boss?.definitionId!=='B08';
     if(saved.before.charge>stage.playIndex-1||saved.before.charge>0&&saved.before.previousQualifiedType!==bossContext.previousHandType)fail('invalid-save-azao-before');
-    const expected=azaoChargeStep(t.handType as R2HandType,saved,enabled);
+    const expected=azaoChargeStep(t.handType as R2HandType,saved,enabled,context.balatroMath);
     if(stableHash(expected)!==stableHash(saved))fail('invalid-save-azao-transition');
     const live=context.phase==='await-input'?saved.after:{charge:0,previousQualifiedType:null};
     if(stableHash(live)!==stableHash(stage.azaoCharge))fail('invalid-save-azao-live');
     const roles=(events as ScoreEvent[]).filter(e=>e.sourceType==='character');
     if(roles.length!==(saved.release?1:0))fail('invalid-save-azao-events');
-    if(saved.release){const e=roles[0],factor=saved.multiplier==='1.5'?new Rational(3n,2n):saved.multiplier==='2.5'?new Rational(5n,2n):new Rational(4n),index=(events as ScoreEvent[]).indexOf(e);
+    if(saved.release){const e=roles[0],factor=azaoMultiplierRational(saved.multiplier!),index=(events as ScoreEvent[]).indexOf(e);
       if(e.phase!=='characterScore'||e.operation!=='multiply-multiplier'||e.reasonKey!=='azao.multiply-multiplier'||e.retriggerDepth!==0||e.rootEventId!==e.eventId||e.targetCardId!==undefined||stableHash(e.visibleCondition)!==stableHash({kind:'always'})||Rational.fromJSON(e.value).compare(factor)!==0||Rational.fromJSON(e.before.H).compare(Rational.fromJSON(e.after.H))!==0||Rational.fromJSON(e.before.M).multiply(factor).compare(Rational.fromJSON(e.after.M))!==0||(context.activeMultTiming?index!==(events as ScoreEvent[]).findIndex(v=>v.phase==='finalScore')-1:(events as ScoreEvent[]).some((v,i)=>v.phase==='jokerScore'&&i<index)||index>=(events as ScoreEvent[]).findIndex(v=>v.phase==='finalScore')))fail('invalid-save-azao-release-event');
     }
   }
@@ -741,14 +753,14 @@ function trace(value:unknown,context:{identity:{contentVersion?:unknown;contentH
       if(coefficientReads.has(source.instanceId)!==(qualified&&!disabledJokers.has(source.instanceId))||coefficientChanges.has(source.instanceId)!==grows||joker.counters!.alternationUsed!==(source.counters!.alternationUsed||grows)||Rational.fromJSON(joker.growth.coefficient).compare(coefficients.get(source.instanceId)!))fail('invalid-save-combo-coefficient-result');
     }
     if(combo&&source.definitionId==='f10'){
-      const armed=source.counters!.rescueArmed,expectedArmed=stage.playIndex===1&&(routeProfile?stage.openingDiscard!==null:r2ColdOpening(stage.openingDiscard)),qualifies=AMO_ASSIST_TYPES.includes(t.handType as R2HandType)&&!disabledJokers.has(source.instanceId);
+      const armed=source.counters!.rescueArmed,expectedArmed=stage.playIndex===1&&(routeProfile&&!context.balatroMath?stage.openingDiscard!==null:r2ColdOpening(stage.openingDiscard)),qualifies=AMO_ASSIST_TYPES.includes(t.handType as R2HandType)&&!disabledJokers.has(source.instanceId);
       if(armed!==expectedArmed||joker.counters!.rescueArmed!==false||comboEvents.has(source.instanceId+'/consume-rescue')!==armed||comboEvents.has(source.instanceId+'/rescue-multiplier')!==(armed&&qualifies))fail('invalid-save-combo-rescue-result');
     }
     if(source.definitionId==='e10'&&joker.counters!.stageClears!==(clearCycles.get(joker.instanceId)??source.counters!.stageClears))fail('invalid-save-clear-cycle-result');
     if(source.definitionId==='f06'&&joker.counters?.handsScored!==lifetimeCounts.get(joker.instanceId))fail('invalid-save-lifetime-result');
     if(source.definitionId==='f08'&&!disabledJokers.has(joker.instanceId)&&(!chanceChecks.has(joker.instanceId)||chanceChecks.get(joker.instanceId)!==chanceHeat.has(joker.instanceId)))fail('invalid-save-chance-result');
   }
-  if(routeProfile)assertRouteGrowthTrace(t as unknown as ScoreTrace,context.routeGrowth!,stage,context.runId,successfulStage,R2_JOKERS,context.activeMultTiming,context.boundedClear,context.heroBalance?3:4,context.tightBalance);
+  if(routeProfile)assertRouteGrowthTrace(t as unknown as ScoreTrace,context.routeGrowth!,stage,context.runId,successfulStage,R2_JOKERS,context.activeMultTiming,context.boundedClear,context.balatroMath?2:context.heroBalance?3:4,context.tightBalance,context.balatroMath);
   for(const [id,cycle] of clearCycles)if((cycle===0)!==rewardSources.has(id))fail('invalid-save-clear-cycle-reward');
 }
 function action(value:unknown,state:R2RunState):void {
@@ -973,7 +985,7 @@ function validateState(value:unknown):asserts value is R2RunState {
     }
   }
   const stage=s.stage as R2RunState['stage'],sameStage=stage?.index===s.stageIndex&&['await-input','pending-refill','run-lost'].includes(s.phase as string);
-  trace(s.lastTrace,{identity:{contentVersion:s.contentVersion,contentHash:s.contentHash},tightBalance:isR2TightBalance(s),bossSuitRescue:usesBossSuitRescue(s),erxiangTwo:erxiangHandoffLimit(s)===2,erxiangGroup:usesErxiangGroup(s),amoExileKing:isR2AmoKing(s),xiemuFrequent:isR2XiemuFrequent(s),xiemuRevised:isR2XiemuRevision(s)&&s.characterId==='xiemu',heroBalance:isR2HeroBalance(s),boundedClear:isR2BoundedClear(s),activeMultTiming:isR2ActiveMultTiming(s),routeGrowth:isR2RouteGrowth(s)?s.routeGrowth as R2RouteHistory:undefined,erxiang:usesErxiangHandoff(s),touye:usesTouyeWager(s),newTouye:usesTouyeNewCore(s),touyeScaling:usesTouyeScaling(s),laohuan:usesLaohuanRefill(s),laohuanFind:usesLaohuanFind(s),xiemu:usesXiemuBurn(s),azao:usesAzaoCharge(s),phase:s.phase as R2RunState['phase'],group:hasR2GroupUpgradeContract(s),combo,definitions:r2JokerDefinitionsFor(s),runId:s.runId as string,characterId:s.characterId as string,amoScoreTiming:r2ScoreTimingFor(s),discoveredHands:Object.keys(levels),levels:levels as R2RunState['handLevels'],stage,stageIndex:s.stageIndex as number,
+  trace(s.lastTrace,{identity:{contentVersion:s.contentVersion,contentHash:s.contentHash},balatroMath:isR2BalatroMath(s),tightBalance:isR2TightBalance(s),bossSuitRescue:usesBossSuitRescue(s),erxiangTwo:erxiangHandoffLimit(s)===2,erxiangGroup:usesErxiangGroup(s),amoExileKing:isR2AmoKing(s),xiemuFrequent:isR2XiemuFrequent(s),xiemuRevised:isR2XiemuRevision(s)&&s.characterId==='xiemu',heroBalance:isR2HeroBalance(s),boundedClear:isR2BoundedClear(s),activeMultTiming:isR2ActiveMultTiming(s),routeGrowth:isR2RouteGrowth(s)?s.routeGrowth as R2RouteHistory:undefined,erxiang:usesErxiangHandoff(s),touye:usesTouyeWager(s),newTouye:usesTouyeNewCore(s),touyeScaling:usesTouyeScaling(s),laohuan:usesLaohuanRefill(s),laohuanFind:usesLaohuanFind(s),xiemu:usesXiemuBurn(s),azao:usesAzaoCharge(s),phase:s.phase as R2RunState['phase'],group:hasR2GroupUpgradeContract(s),combo,definitions:r2JokerDefinitionsFor(s),runId:s.runId as string,characterId:s.characterId as string,amoScoreTiming:r2ScoreTimingFor(s),discoveredHands:Object.keys(levels),levels:levels as R2RunState['handLevels'],stage,stageIndex:s.stageIndex as number,
     config,program:s.program as R2ProgramState|null,usage:usage as R2RunState['chapterHandUsage'],
     liveJokerIds:sameStage?(s.jokers as R2JokerInstance[]).map(joker=>joker.instanceId):undefined,liveJokers:combo||sameStage?s.jokers as R2JokerInstance[]:undefined,settledGold:['stage-cleared','run-won'].includes(s.phase as string)?s.gold as number:undefined});
   const program=s.program as R2ProgramState|null;

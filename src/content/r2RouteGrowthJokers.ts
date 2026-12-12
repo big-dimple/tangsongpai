@@ -74,9 +74,39 @@ export const R2_PURCHASE_VALUE_JOKERS:readonly R2JokerDefinition[]=freeze(R2_TAR
  const change=purchaseValueChanges[d.id];if(!change)return d;
  return {...d,description:change.description,hooks:d.hooks.map((h,i)=>i===d.hooks.length-1?{...h,operations:h.operations.map(op=>({...op,value:change.value}))}:h)};
 }));
-export const isHouseJoker=(d:R2JokerDefinition)=>d===R2_HOUSE_JOKERS.find(d=>d.id==='a11');
-const definitionsHashes=new Set([stableHash(R2_ROUTE_GROWTH_JOKERS),stableHash(R2_HOUSE_JOKERS),stableHash(R2_VALUE_JOKERS),stableHash(R2_TARGETED_VALUE_JOKERS),stableHash(R2_PURCHASE_VALUE_JOKERS)]);
+/** Balatro-aligned balance revision: linear a06, cold-opening f10 ×2, moderated flat heat & a11. */
+const balatroChanges:Record<string,Pick<R2JokerDefinition,'description'|'hooks'>>= {
+ a06:{description:'打出两对及以上时，倍率乘当前系数（初始×1.25）。每场首次连续两次出牌均两对及以上且牌型不同，结算后系数+0.15，下次生效。每场只长一次，跨场保留，封顶×4。',hooks:[
+  {phase:'jokerScore',condition:{kind:'hand-type-in',values:AMO_ASSIST_TYPES},operations:[{kind:'read-coefficient',key:'coefficient'}]},
+  {phase:'afterHand',condition:{kind:'hand-type-relation',values:AMO_ASSIST_TYPES,relation:'different'},operations:[{kind:'add-coefficient-once',key:'coefficient',value:{n:'3',d:'20'},initial:{n:'5',d:'4'},cap:{n:'4',d:'1'}}]},
+ ]},
+ f10:{description:'本场尚未出牌，第一次成功弃牌前手牌凑不出两对及以上时，备好一次救火。下一次合法出牌若为两对及以上，倍率×2；否则作废。再次弃牌不叠加，该次出牌后消耗，场末清空。',hooks:[
+  {phase:'onDiscard',condition:{kind:'cold-opening-discard'},operations:[{kind:'arm-rescue'}]},
+  {phase:'jokerScore',condition:{kind:'hand-type-in',values:AMO_ASSIST_TYPES},operations:[{kind:'rescue-multiplier',value:{n:'2',d:'1'}}]},
+  {phase:'afterHand',condition:{kind:'always'},operations:[{kind:'consume-rescue'}]},
+ ]},
+ mantangcai:{description:'任何成组牌型，整手热度+50；包括五条、同花葫芦和同花五条。',hooks:[
+  {phase:'jokerScore',condition:{kind:'hand-type-in',values:R2_GROUP_HAND_TYPES},operations:[{kind:'add-heat',value:{n:'50',d:'1'}}]},
+ ]},
+ b10:{description:'每手热度+20；任何成组牌型结算后热度成长+6，上限+80，下次起生效；每手任意牌型均加入已有成长，跨场保留。',hooks:[
+  {phase:'jokerScore',condition:{kind:'always'},operations:[{kind:'read-growth',key:'heat',target:'heat'}]},
+  {phase:'afterHand',condition:{kind:'hand-type-in',values:R2_GROUP_HAND_TYPES},operations:[{kind:'add-growth',key:'heat',value:{n:'6',d:'1'},cap:{n:'80',d:'1'}}]},
+  {phase:'jokerScore',condition:{kind:'always'},operations:[{kind:'add-heat',value:{n:'20',d:'1'}}]},
+ ]},
+ c04:{description:'顺子或同花顺，整手热度+30；结算后热度成长+8，上限+80，下次起生效。每手任意牌型均读取已有成长，跨场保留。',hooks:[
+  {phase:'jokerScore',condition:{kind:'hand-type-in',values:R2_STRAIGHT_HAND_TYPES},operations:[{kind:'add-heat',value:{n:'30',d:'1'}}]},
+  {phase:'jokerScore',condition:{kind:'always'},operations:[{kind:'read-growth',key:'heat',target:'heat'}]},
+  {phase:'afterHand',condition:{kind:'hand-type-in',values:R2_STRAIGHT_HAND_TYPES},operations:[{kind:'add-growth',key:'heat',value:{n:'8',d:'1'},cap:{n:'80',d:'1'}}]},
+ ]},
+ a11:{description:'葫芦 ×2\n同花葫芦 ×2.5',hooks:[
+  {phase:'jokerScore',condition:{kind:'hand-type-in',values:['full-house']},operations:[{kind:'multiply-multiplier',value:{n:'2',d:'1'}}]},
+  {phase:'jokerScore',condition:{kind:'hand-type-in',values:['flush-house']},operations:[{kind:'multiply-multiplier',value:{n:'5',d:'2'}}]},
+ ]},
+};
+export const R2_BALATRO_JOKERS:readonly R2JokerDefinition[]=freeze(R2_PURCHASE_VALUE_JOKERS.map(d=>balatroChanges[d.id]?{...d,...balatroChanges[d.id]}:d));
+export const isHouseJoker=(d:R2JokerDefinition)=>d===R2_HOUSE_JOKERS.find(d=>d.id==='a11')||d===R2_BALATRO_JOKERS.find(d=>d.id==='a11');
+const definitionsHashes=new Set([stableHash(R2_ROUTE_GROWTH_JOKERS),stableHash(R2_HOUSE_JOKERS),stableHash(R2_VALUE_JOKERS),stableHash(R2_TARGETED_VALUE_JOKERS),stableHash(R2_PURCHASE_VALUE_JOKERS),stableHash(R2_BALATRO_JOKERS)]);
 // These module-owned arrays are deeply frozen. Legacy previews need no full
 // 72-card hash on every candidate; arbitrary/copied arrays still get the hash.
 const legacyDefinitionSets=new Set<readonly R2JokerDefinition[]>([R2_PUBLISHED_JOKERS,R2_ASSIST_JOKERS,R2_COMBO_GROWTH_JOKERS,R2_GROUP_UPGRADE_JOKERS]);
-export const hasR2RouteGrowthDefinitions=(definitions:readonly R2JokerDefinition[])=>definitions===R2_ROUTE_GROWTH_JOKERS||definitions===R2_HOUSE_JOKERS||definitions===R2_VALUE_JOKERS||definitions===R2_TARGETED_VALUE_JOKERS||definitions===R2_PURCHASE_VALUE_JOKERS||!legacyDefinitionSets.has(definitions)&&definitionsHashes.has(stableHash(definitions));
+export const hasR2RouteGrowthDefinitions=(definitions:readonly R2JokerDefinition[])=>definitions===R2_ROUTE_GROWTH_JOKERS||definitions===R2_HOUSE_JOKERS||definitions===R2_VALUE_JOKERS||definitions===R2_TARGETED_VALUE_JOKERS||definitions===R2_PURCHASE_VALUE_JOKERS||definitions===R2_BALATRO_JOKERS||!legacyDefinitionSets.has(definitions)&&definitionsHashes.has(stableHash(definitions));

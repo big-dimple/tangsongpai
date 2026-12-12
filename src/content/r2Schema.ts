@@ -46,6 +46,7 @@ export type Operation =
   | { kind: 'add-growth'; key: string; value: Fraction; cap: Fraction }
   | { kind: 'read-coefficient'; key:'coefficient' }
   | { kind: 'multiply-coefficient-once'; key:'coefficient'; value:Fraction; cap:Fraction; initial:Fraction }
+  | { kind: 'add-coefficient-once'; key:'coefficient'; value:Fraction; cap:Fraction; initial:Fraction }
   | { kind: 'arm-rescue' | 'consume-rescue' }
   | { kind: 'rescue-multiplier'; value:Fraction }
   | { kind: 'add-gold-per-held'; minimum:4; cap:6 }
@@ -108,7 +109,7 @@ const probability = (value:unknown):boolean => object(value)&&exact(value,['n','
 
 /** Fixed C00 lifecycle fields, shared by resolver, run invariants and persistence. */
 export function validR2JokerCounters(definitionId:string,counters:unknown,definition?:R2JokerDefinition):counters is R2JokerCounters|undefined {
-  if(definition?.hooks.some(h=>h.operations.some(o=>o.kind==='multiply-coefficient-once')))return definitionId==='a06'&&object(counters)&&exact(counters,['alternationUsed'])&&typeof counters.alternationUsed==='boolean';
+  if(definition?.hooks.some(h=>h.operations.some(o=>o.kind==='multiply-coefficient-once'||o.kind==='add-coefficient-once')))return definitionId==='a06'&&object(counters)&&exact(counters,['alternationUsed'])&&typeof counters.alternationUsed==='boolean';
   if(definition?.hooks.some(h=>h.operations.some(o=>o.kind==='arm-rescue')))return definitionId==='f10'&&object(counters)&&exact(counters,['rescueArmed'])&&typeof counters.rescueArmed==='boolean';
   if(definitionId==='e10')return object(counters)&&exact(counters,['stageClears'])&&integer(counters.stageClears,0,1);
   if(counters===undefined)return true;
@@ -121,7 +122,7 @@ export function validR2JokerCounters(definitionId:string,counters:unknown,defini
 export function r2GrowthCaps(definition:R2JokerDefinition):Record<string,Fraction> {
   const caps:Record<string,Fraction>={};
   for(const hook of definition.hooks)for(const op of hook.operations)
-    if(op.kind==='add-growth'||op.kind==='update-score-growth'||op.kind==='add-coefficient'||op.kind==='multiply-coefficient-once')caps[op.key]=op.cap;
+    if(op.kind==='add-growth'||op.kind==='update-score-growth'||op.kind==='add-coefficient'||op.kind==='multiply-coefficient-once'||op.kind==='add-coefficient-once')caps[op.key]=op.cap;
   return caps;
 }
 
@@ -129,7 +130,7 @@ export function r2GrowthCaps(definition:R2JokerDefinition):Record<string,Fractio
 export function r2GrowthInitials(definition:R2JokerDefinition):Record<string,Fraction> {
   const initials:Record<string,Fraction>={};
   for(const hook of definition.hooks)for(const op of hook.operations)
-    if(op.kind==='add-coefficient'||op.kind==='multiply-coefficient-once')initials[op.key]={...op.initial};
+    if(op.kind==='add-coefficient'||op.kind==='multiply-coefficient-once'||op.kind==='add-coefficient-once')initials[op.key]={...op.initial};
   return initials;
 }
 
@@ -158,7 +159,7 @@ function actualFeatures(definition:R2JokerDefinition):Set<R2Feature> {
       if(op.kind==='update-score-growth')features.add('score-growth');
       if(op.kind==='expire-after-hands')features.add('hand-lifetime');
       if(op.kind==='chance-add-heat')features.add('rule-chance');
-      if(op.kind==='read-coefficient'||op.kind==='add-coefficient'||op.kind==='reset-coefficient'||op.kind==='multiply-coefficient-once')features.add('coefficient-growth');
+      if(op.kind==='read-coefficient'||op.kind==='add-coefficient'||op.kind==='reset-coefficient'||op.kind==='multiply-coefficient-once'||op.kind==='add-coefficient-once')features.add('coefficient-growth');
       if(op.kind==='reward-consumable-pool'||op.kind==='reward-consumable-every-clears')features.add('consumable-rewards');
       if(op.kind==='refund-hand-limited')features.add('hand-refund');
     }
@@ -274,9 +275,10 @@ export function validateR2Content(input: unknown,profile:'published'|'route-grow
           case 'add-growth': accepted = ['afterHand','onBuyOffer','onSellJoker','onDiscard','onReroll'].includes(hook.phase as string) && exact(op, ['kind', 'key', 'value', 'cap']) && growthKey(op.key) && op.key!=='coefficient' && fraction(op.value, true) && fraction(op.cap, true); break;
           case 'read-coefficient':accepted=['a06','e11','f12'].includes(definition.id as string)&&hook.phase==='jokerScore'&&exact(op,['kind','key'])&&op.key==='coefficient';break;
           case 'multiply-coefficient-once':accepted=definition.id==='a06'&&hook.phase==='afterHand'&&exact(op,['kind','key','value','cap','initial'])&&op.key==='coefficient'&&JSON.stringify(op.value)===JSON.stringify({n:'23',d:'20'})&&JSON.stringify(op.initial)===JSON.stringify({n:'3',d:'2'})&&JSON.stringify(op.cap)===JSON.stringify({n:'1000000',d:'1'});break;
+          case 'add-coefficient-once':accepted=profile==='route-growth-v1'&&definition.id==='a06'&&hook.phase==='afterHand'&&exact(op,['kind','key','value','cap','initial'])&&op.key==='coefficient'&&JSON.stringify(op.value)===JSON.stringify({n:'3',d:'20'})&&JSON.stringify(op.initial)===JSON.stringify({n:'5',d:'4'})&&JSON.stringify(op.cap)===JSON.stringify({n:'4',d:'1'});break;
           case 'arm-rescue':accepted=definition.id==='f10'&&hook.phase==='onDiscard'&&object(hook.condition)&&(hook.condition.kind==='cold-opening-discard'||profile==='route-growth-v1'&&hook.condition.kind==='opening-discard')&&exact(op,['kind']);break;
           case 'consume-rescue':accepted=definition.id==='f10'&&hook.phase==='afterHand'&&exact(op,['kind']);break;
-          case 'rescue-multiplier':accepted=definition.id==='f10'&&hook.phase==='jokerScore'&&exact(op,['kind','value'])&&fraction(op.value,true)&&Rational.fromJSON(op.value as Fraction).compare(new Rational(3n))===0;break;
+          case 'rescue-multiplier':accepted=definition.id==='f10'&&hook.phase==='jokerScore'&&exact(op,['kind','value'])&&fraction(op.value,true)&&(Rational.fromJSON(op.value as Fraction).compare(new Rational(3n))===0||profile==='route-growth-v1'&&Rational.fromJSON(op.value as Fraction).compare(new Rational(2n))===0);break;
           case 'add-gold-per-held':accepted=definition.id==='d12'&&hook.phase==='onStageClear'&&exact(op,['kind','minimum','cap'])&&op.minimum===4&&op.cap===6;break;
           case 'add-gold-per-capital':accepted=definition.id==='e04'&&hook.phase==='onStageClear'&&exact(op,['kind','divisor','cap'])&&op.divisor===10&&op.cap===6;break;
           case 'add-coefficient':accepted=['e11','f12'].includes(definition.id as string)&&hook.phase==='onStageClear'&&exact(op,['kind','key','value','cap','initial'])&&op.key==='coefficient'&&one(op.initial)&&fraction(op.value,true)&&fraction(op.cap,true)&&Rational.fromJSON(op.cap as Fraction).compare(Rational.fromJSON(op.initial as Fraction))>=0;break;
@@ -299,14 +301,14 @@ export function validateR2Content(input: unknown,profile:'published'|'route-grow
     }
     // A reference to growth must have a finite, declared writer on the same definition.
     const hooks = definition.hooks as R2JokerDefinition['hooks'];
-    const writers = hooks.flatMap(h => Array.isArray(h?.operations) ? h.operations.filter((o):o is Extract<Operation,{kind:'add-growth'|'update-score-growth'|'add-coefficient'|'multiply-coefficient-once'}>=>o?.kind==='add-growth'||o?.kind==='update-score-growth'||o?.kind==='add-coefficient'||o?.kind==='multiply-coefficient-once') : []);
+    const writers = hooks.flatMap(h => Array.isArray(h?.operations) ? h.operations.filter((o):o is Extract<Operation,{kind:'add-growth'|'update-score-growth'|'add-coefficient'|'multiply-coefficient-once'|'add-coefficient-once'}>=>o?.kind==='add-growth'||o?.kind==='update-score-growth'||o?.kind==='add-coefficient'||o?.kind==='multiply-coefficient-once'||o?.kind==='add-coefficient-once') : []);
     if (hooks.some(h => Array.isArray(h?.operations) && h.operations.some(o => (o?.kind === 'read-growth'||o?.kind==='consume-growth'||o?.kind==='read-coefficient'||o?.kind==='reset-coefficient') && !writers.some(w=>w.key===o.key)))) errors.push(`${path}: missing growth writer`);
     for(const writer of writers)if(fraction(writer.cap,true)&&writers.some(other=>other.key===writer.key&&fraction(other.cap,true)&&Rational.fromJSON(other.cap).compare(Rational.fromJSON(writer.cap))!==0))errors.push(`${path}: conflicting growth caps`);
     for(const hook of hooks)for(const op of Array.isArray(hook?.operations)?hook.operations:[]) {
       if(!object(op))continue;
       const matching=writers.filter(writer=>writer.key===('key' in op?op.key:undefined));
-      if((op.kind==='read-coefficient'||op.kind==='reset-coefficient')&&matching.some(writer=>writer.kind!=='add-coefficient'&&writer.kind!=='multiply-coefficient-once'))errors.push(`${path}: coefficient requires coefficient writer`);
-      if((op.kind==='read-growth'||op.kind==='consume-growth')&&matching.some(writer=>writer.kind==='add-coefficient'||writer.kind==='multiply-coefficient-once'))errors.push(`${path}: additive reader cannot read coefficient`);
+      if((op.kind==='read-coefficient'||op.kind==='reset-coefficient')&&matching.some(writer=>writer.kind!=='add-coefficient'&&writer.kind!=='multiply-coefficient-once'&&writer.kind!=='add-coefficient-once'))errors.push(`${path}: coefficient requires coefficient writer`);
+      if((op.kind==='read-growth'||op.kind==='consume-growth')&&matching.some(writer=>writer.kind==='add-coefficient'||writer.kind==='multiply-coefficient-once'||writer.kind==='add-coefficient-once'))errors.push(`${path}: additive reader cannot read coefficient`);
       if(op.kind==='reset-coefficient'&&fraction(op.initial,true)&&matching.some(writer=>writer.kind==='add-coefficient'&&fraction(writer.initial,true)&&Rational.fromJSON(op.initial).compare(Rational.fromJSON(writer.initial))!==0))errors.push(`${path}: conflicting coefficient initials`);
     }
     if(Array.isArray(definition.requiredFeatures)&&errors.length===errorsBeforeDefinition) {

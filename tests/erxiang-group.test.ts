@@ -29,11 +29,12 @@ describe('刘娥同点组逐次转换',()=>{
 });
 
 import {newRunIdentity} from '../src/game/RunLaunch';
+import {isR2TightBalance,r2BalatroMathBase} from '../src/domain/r2GroupUpgrade';
 import {createRun,applyCommand,type R2RunState,type Action} from '../src/domain/run';
 import {makeCheckpoint,readCheckpoint} from '../src/application/checkpoint';
 import {stableHash} from '../src/domain/hash';
 import {SavedRun,type SaveSlots,type SaveStore} from '../src/application/SavedRun';
-const identity=()=>newRunIdentity('erxiang','group');
+const identity=()=>r2BalatroMathBase(newRunIdentity('erxiang','group')) as {contentVersion:string;contentHash:string};
 const send=(s:R2RunState,action:Action)=>{const r=applyCommand(s,{runId:s.runId,commandId:'erxiang/group/'+s.commandSeq,expectedSeq:s.commandSeq,action});if(!r.ok)throw Error(r.code);return r.state;};
 function setup(){
  let s=createRun({rulesVersion:'r2',characterId:'erxiang',runId:'erxiang/group',seed:'group-natural-17',openingRoute:'group',r2Identity:identity(),modeConfig:{mode:'standard',difficulty:0,challengeId:null,programsEnabled:false}});
@@ -67,7 +68,7 @@ it('新身份两次独立消费，非法核心不消耗',()=>{
 });
 it('B02 后两张普通点数压零不转，前三张仍逐次转移',()=>{
  let s=createRun({rulesVersion:'r2',characterId:'erxiang',runId:'erxiang/b02',seed:'group-natural-17',openingRoute:'group',r2Identity:identity(),modeConfig:{mode:'standard',difficulty:0,challengeId:null,programsEnabled:false}});
- s=send(s,{type:'LeaveShop'});s=structuredClone(s);s.stageIndex=2;s.seenBossIds=['B02'];s.boss={definitionId:'B02',disabledSuit:null};s.chapterTargetPlan=lockR2ChapterTargets(s.chapter,s.tourMode,s.difficulty,s.boss);s.shop!.visitIndex=2;s=send(s,{type:'EnterStage'});
+ s=send(s,{type:'LeaveShop'});s=structuredClone(s);s.stageIndex=2;s.seenBossIds=['B02'];s.boss={definitionId:'B02',disabledSuit:null};s.chapterTargetPlan=lockR2ChapterTargets(s.chapter,s.tourMode,s.difficulty,s.boss,isR2TightBalance(s));s.shop!.visitIndex=2;s=send(s,{type:'EnterStage'});
  s=structuredClone(s);const ids=['spades-14','hearts-14','clubs-14','diamonds-14','copy-a'];s.deckInstances.push({...s.deckInstances.find(c=>c.id===ids[0])!,id:ids[4]});s.handOrder=ids;s.drawPile=s.deckInstances.map(c=>c.id).filter(id=>!ids.includes(id));
  const bad=applyCommand(s,{runId:s.runId,commandId:'zero',expectedSeq:s.commandSeq,action:{type:'PlayHand',selectedIds:ids,erxiangTargetId:ids[3]}});expect(bad).toMatchObject({ok:false,code:'score-diagnostic',diagnostic:{code:'erxiang-zero-points'}});
  s=send(s,{type:'PlayHand',selectedIds:ids,erxiangTargetId:ids[0]});const t=s.lastTrace!;expect(t.events.filter(e=>e.reasonKey==='erxiang.handoff').map(e=>e.targetCardId)).toEqual(ids.slice(0,3));expect(readCheckpoint(makeCheckpoint(s,[])).ok).toBe(true);

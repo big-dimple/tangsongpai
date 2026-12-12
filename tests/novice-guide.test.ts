@@ -73,20 +73,20 @@ describe('guided first match from saved commands',()=>{
   const {run,store}=await start();await enter(run);
   expect(guide(run)).toMatchObject({step:'pair',recommendedCardIds:['clubs-5','hearts-5']});
   expect(guide(run)!.body).toContain('花色');
-  expect(guide(run)!.body).toContain('累计400分过关');
+  expect(guide(run)!.body).toContain('累计300分过关');
   await send(run,{type:'PlayHand',selectedIds:['hearts-5','clubs-5']});
-  expect(guide(run)).toMatchObject({step:'discard',fact:{pairScore:'90'}});
-  expect(guide(run)!.details).toContain('基础35+牌点5+5=45筹码；×2倍率=90分');expect(guide(run)!.body).toContain('弃牌');
+  expect(guide(run)).toMatchObject({step:'discard',fact:{pairScore:'40'}});
+  expect(guide(run)!.details).toContain('基础10+牌点5+5=20筹码；×2倍率=40分');expect(guide(run)!.body).toContain('弃牌');
   expect(guide(run)!.cue).toBe('留红桃，选杂牌');expect(guide(run)!.keepCardIds).toHaveLength(3);
-  expect(guide(run)!.fact).toMatchObject({pairBaseHeat:'35',pairBaseMultiplier:'2',pairCardHeat:'10',pairCardHeats:['5','5'],pairStageHeat:'90',pairTarget:'400',pairRemaining:'310'});
-  expect(guide(run)!.details).toContain('90/400');
+  expect(guide(run)!.fact).toMatchObject({pairBaseHeat:'10',pairBaseMultiplier:'2',pairCardHeat:'10',pairCardHeats:['5','5'],pairStageHeat:'40',pairTarget:'300',pairRemaining:'260'});
+  expect(guide(run)!.details).toContain('40/300');
   const incomplete=structuredClone(run.state.lastTrace!);incomplete.events.splice(1,1);
   expect(novicePairBreakdownCue(incomplete)).toBe(novicePairResultCue(incomplete));
   const changed=structuredClone(run.state.lastTrace!);changed.events[1].value.n='99';
   expect(novicePairBreakdownCue(changed)).toBe(novicePairResultCue(changed));
   await send(run,{type:'DiscardHand',selectedIds:['clubs-4','diamonds-4','spades-14','clubs-7','spades-11']});
   expect(guide(run)?.step).toBe('independent');
-  expect(guide(run)!.cue).toContain('400');expect(guide(run)!.body).toContain('自己选');
+  expect(guide(run)!.cue).toContain('300');expect(guide(run)!.body).toContain('自己选');
   const restored=SavedRun.restore(store,await store.read());expect(guide(restored)?.step).toBe('independent');
   await send(restored,{type:'PlayHand',selectedIds:restored.state.handOrder.filter(id=>id.startsWith('hearts-')).slice(0,5)});
   expect(restored.state.phase).toBe('stage-cleared');expect(guide(restored)?.step).toBe('shop');
@@ -207,10 +207,21 @@ describe('guided first match from saved commands',()=>{
   expect(needsGuidedPractice(run)).toBe(false);
   expect(needsGuidedPractice(SavedRun.restore(store,await store.read()))).toBe(false);
   await enter(run);
-  await send(run,{type:'PlayHand',selectedIds:['clubs-6','spades-6']});
-  await send(run,{type:'DiscardHand',selectedIds:run.state.handOrder.filter(id=>!id.startsWith('hearts-')).slice(0,5)});
-  const pair=await findPairWithRealDiscards(run);
-  await send(run,{type:'PlayHand',selectedIds:pair,erxiangTargetId:pair[0]});
+  await send(run,{type:'PlayHand',selectedIds:['clubs-6','spades-6'],erxiangTargetId:'clubs-6'});
+  while(run.state.phase==='await-input'){
+   const bySuit=new Map<string,string[]>();for(const id of run.state.handOrder){const s=run.state.deckInstances.find(c=>c.id===id)!.suit;bySuit.set(s,[...(bySuit.get(s)??[]),id]);}
+   const bestSuit=[...bySuit.values()].sort((a,b)=>b.length-a.length)[0]??[];
+   if(bestSuit.length>=5){
+    const pick=bestSuit.slice(0,5),top=[...pick].sort((a,b)=>run.state.deckInstances.find(c=>c.id===b)!.rank-run.state.deckInstances.find(c=>c.id===a)!.rank)[0];
+    await send(run,{type:'PlayHand',selectedIds:pick,...(!run.state.stage?.erxiangHandoffUsed?{erxiangTargetId:top}:{})});continue;
+   }
+   if(run.state.stage!.discardsLeft>0){
+    const drop=run.state.handOrder.filter(id=>!bestSuit.includes(id)).slice(0,5);
+    if(drop.length){await send(run,{type:'DiscardHand',selectedIds:drop});continue;}
+   }
+   const pair=await findPairWithRealDiscards(run);
+   await send(run,{type:'PlayHand',selectedIds:pair,...(!run.state.stage?.erxiangHandoffUsed?{erxiangTargetId:pair[0]}:{})});
+  }
   expect(run.state.phase).toBe('stage-cleared');
   await send(run,{type:'OpenShop'});
   expect(guide(run)).toMatchObject({step:'payoff',focus:'reroll',fact:{purchaseStatus:'sold'}});
@@ -275,7 +286,7 @@ describe('guided first match from saved commands',()=>{
   await send(run,{type:'PlayHand',selectedIds:['clubs-4']});
   expect(run.state.stage!.discardsUsed).toBe(0);
   const after=guide(run)!;expect(after.step).toBe('independent');
-  expect(after.fact?.pairScore).toBe('90');expect(after.cue).toContain('400');
+  expect(after.fact?.pairScore).toBe('40');expect(after.cue).toContain('300');
  });
 
  it.each([false,true])('offers a replay after losing the second stage with purchase=%s and no contribution',async purchase=>{
@@ -320,7 +331,10 @@ describe('guided first match from saved commands',()=>{
  it('keeps an early hero-skill victory and continues to the shop without replaying it',async()=>{
   const {run,store}=await start('hero-early-clear');await enter(run);
   await send(run,{type:'PlayHand',selectedIds:['hearts-5','clubs-5'],erxiangTargetId:'hearts-5'});
-  expect(run.state.lastTrace?.finalScore).toBe('420');expect(run.state.phase).toBe('stage-cleared');
+  expect(run.state.lastTrace?.finalScore).toBe('85');
+  await send(run,{type:'DiscardHand',selectedIds:['clubs-4','diamonds-4','spades-14','clubs-7','spades-11']});
+  await send(run,{type:'PlayHand',selectedIds:run.state.handOrder.filter(id=>id.startsWith('hearts-')).slice(0,5)});
+  expect(run.state.phase).toBe('stage-cleared');
   expect(guide(run)?.step).toBe('shop');
   expect(guide(run)?.cue).toContain('过关');
   const restored=SavedRun.restore(store,await store.read());expect(guide(restored)?.step).toBe('shop');

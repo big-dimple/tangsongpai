@@ -4,15 +4,15 @@ import type {R2RunState} from '../domain/r2Run';
 import type {ScoreTrace} from '../domain/scoreR2';
 import {Rational} from '../domain/rational';
 import {stableHash} from '../domain/hash';
-import {R2_BASE_SCORES,r2ScoringDisabledJokerIds} from '../domain/scoreR2';
+import {r2BaseScores,r2ScoringDisabledJokerIds} from '../domain/scoreR2';
 import type {R2JokerDefinition} from '../content/r2Schema';
 
 /** C2-only closure. A clear changes the run ledger, never the hand's source snapshot. */
-export function assertRouteGrowthTrace(t:ScoreTrace,history:R2RouteHistory,stage:NonNullable<R2RunState['stage']>,runId:string,successful:boolean,definitions:readonly R2JokerDefinition[],activeMultTiming=false,boundedClear=false,exileMultiplier:3|4=4,tightBalance=false):void {
+export function assertRouteGrowthTrace(t:ScoreTrace,history:R2RouteHistory,stage:NonNullable<R2RunState['stage']>,runId:string,successful:boolean,definitions:readonly R2JokerDefinition[],activeMultTiming=false,boundedClear=false,exileMultiplier:2|3|4=4,tightBalance=false,balatroMath=false):void {
   const fail=():never=>{throw Error('invalid-save-route-growth-trace');};
   const expected=r2RouteSnapshot(history),eligible=stage.routeGrowth!.eligible;
   if(successful){expected.clears--;for(const f of eligible)expected[f]--;}
-  if(stableHash(t.routeGrowth)!==stableHash(r2RouteGrowthTrace(expected,t.handType,boundedClear,tightBalance)))fail();
+  if(stableHash(t.routeGrowth)!==stableHash(r2RouteGrowthTrace(expected,t.handType,boundedClear,tightBalance,balatroMath)))fail();
   const families=R2_ROUTE_FAMILIES.filter(f=>t.routeGrowth!.factors[f]!==undefined),route=t.events.filter(e=>e.sourceDefinitionId==='route-growth');
   const reads=route.filter(e=>e.operation==='route-factor'),clears=route.filter(e=>e.operation==='route-clear'),awards=route.filter(e=>e.operation==='route-clear-family');
   if(reads.length!==families.length||clears.length!==(successful?1:0)||awards.length!==(successful?eligible.length:0)||route.length!==reads.length+clears.length+awards.length)fail();
@@ -39,7 +39,7 @@ export function assertRouteGrowthTrace(t:ScoreTrace,history:R2RouteHistory,stage
     const amount=Rational.fromJSON(e.value);
     if(H.compare(Rational.fromJSON(e.before.H))||M.compare(Rational.fromJSON(e.before.M)))fail();
     if(e.operation==='base'){
-      const [h,m,dh,dm]=R2_BASE_SCORES[t.handType];
+      const [h,m,dh,dm]=r2BaseScores(balatroMath)[t.handType];
       const level=new Rational(BigInt(t.level-1));
       H=new Rational(BigInt(h)).add(new Rational(BigInt(dh)).multiply(level));
       M=Rational.fromJSON(typeof m==='number'?{n:String(m),d:'1'}:m).add(Rational.fromJSON(typeof dm==='number'?{n:String(dm),d:'1'}:dm).multiply(level));

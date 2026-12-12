@@ -2,7 +2,8 @@ import type {R2RunState} from '../domain/r2Run';
 import {r2JokerDefinitionsFor} from '../domain/r2ContentProfiles';
 import {readR2Modifiers} from '../content/r2Schema';
 import type {R2HandType} from '../domain/evaluateR2';
-import {R2_BASE_SCORES} from '../domain/scoreR2';
+import {r2BaseScores} from '../domain/scoreR2';
+import {isR2BalatroMath} from '../domain/r2GroupUpgrade';
 import {Rational} from '../domain/rational';
 import {fractionText} from './scoreText';
 import {currentBuildFocus} from './BuildJourney';
@@ -48,9 +49,9 @@ export function openingRuleBriefing(run:R2RunState){
  const focus=currentBuildFocus(run,run.openingRoute)??'group';
  const rules=readR2Modifiers(run.jokers,r2JokerDefinitionsFor(run));
  const selected=new Set<R2HandType>(ROUTE_DEVELOPMENT_HAND_TYPES[focus]);
- const cards:OpeningRuleCard[]=handTypeRuleCards(run.handLevels,rules,OPENING_BASE_HAND_TYPES).map((card,index)=>{
+ const cards:OpeningRuleCard[]=handTypeRuleCards(run.handLevels,rules,OPENING_BASE_HAND_TYPES,run).map((card,index)=>{
   const type=OPENING_BASE_HAND_TYPES[index];
-  const [heat,mult,heatStep,multStep]=R2_BASE_SCORES[type];
+  const [heat,mult,heatStep,multStep]=r2BaseScores(isR2BalatroMath(run))[type];
   const level=run.handLevels[type]??1;
   const currentHeat=heat+(level-1)*heatStep;
   const currentMult=Rational.fromJSON(mult).add(Rational.fromJSON(multStep).multiply(new Rational(BigInt(level-1))));

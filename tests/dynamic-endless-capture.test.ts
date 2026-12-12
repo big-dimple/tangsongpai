@@ -24,8 +24,7 @@ describe('dynamic score capture',()=>{
   const hands:ReturnType<typeof captureDynamicScore>[]=[];
   while(state.phase==='await-input'){
    const before=state,ids=before.handOrder,choices:string[][]=[];
-   for(let a=0;a<ids.length;a++)for(let b=a+1;b<ids.length;b++)choices.push([ids[a],ids[b]]);
-   for(let a=0;a<ids.length;a++)for(let b=a+1;b<ids.length;b++)for(let c=b+1;c<ids.length;c++)choices.push([ids[a],ids[b],ids[c]]);
+   for(let a=0;a<ids.length;a++)for(let b=a+1;b<ids.length;b++){choices.push([ids[a],ids[b]]);for(let c=b+1;c<ids.length;c++){choices.push([ids[a],ids[b],ids[c]]);for(let d=c+1;d<ids.length;d++){choices.push([ids[a],ids[b],ids[c],ids[d]]);for(let e=d+1;e<ids.length;e++)choices.push([ids[a],ids[b],ids[c],ids[d],ids[e]]);}}}
    let best:ReturnType<typeof send>|undefined;
    for(const selectedIds of choices){const attempt=send(before,{type:'PlayHand',selectedIds});if(!best||BigInt(attempt.result.state.stage!.heat)>BigInt(best.result.state.stage!.heat))best=attempt;}
    if(!best)throw Error('no choices');state=best.result.state;hands.push(captureDynamicScore(before,state,best.command,best.result.events,best.result.receipt));

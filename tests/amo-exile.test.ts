@@ -98,7 +98,7 @@ describe('v2 Su Shi exile compatibility',()=>{
   }
  });
  it('projects plain copy and one saved shared payoff/attachment/eyes from actual trace only',()=>{
-  const s=ready(),copy=characterForNewRun('amo');expect(copy.passiveName).toBe('贬谪');expect(copy.detailRules).toContain('×3');expect(characterForRun(ready(true)).passiveName).not.toBe('贬谪');
+  const s=ready(),copy=characterForNewRun('amo');expect(copy.passiveName).toBe('贬谪');expect(copy.detailRules).toContain('×2');expect(characterForRun(ready(true)).passiveName).not.toBe('贬谪');
   expect(heroAbilityCue(s,undefined,flush,false,{amoExile:true})).toMatchObject({label:'余音袅袅',available:true,state:'selected'});
   const next=send(s,{type:'PlayHand',selectedIds:flush,amoExile:true}),t=next.lastTrace!,keys=heroPayoffs(next,t);expect(keys).toHaveLength(1);expect(heroClimaxValue(next,t,keys[0])).toBeTruthy();expect(savedHeroAttachment(t,'amo')?.targetIds).toEqual(side);expect(heroPayoffs(next,t,true)).toEqual([]);
  });

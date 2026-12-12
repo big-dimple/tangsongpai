@@ -20,11 +20,11 @@ function arrange(s:R2RunState,ids:string[]){s=structuredClone(s);s.handOrder=ids
 it('adopts the exact six approved identities while keeping first-layer copy compact',()=>{
  const names={amo:'余音袅袅',touye:'跃马冲阵',laohuan:'众里寻他',erxiang:'垂帘听政',azao:'和亲',xiemu:'赏赐'};
  for(const id of CHARACTER_IDS){const approved=spec.heroes.find(h=>h.id===id)!,copy=characterForNewRun(id);
-  if(id==='amo'){expect(copy.passiveName).toBe('贬谪');expect(copy.quickEffect).toContain('×3');expect(copy.detailRules).toContain('手里剩下的牌');continue;}
+  if(id==='amo'){expect(copy.passiveName).toBe('贬谪');expect(copy.quickEffect).toContain('×2');expect(copy.detailRules).toContain('手里剩下的牌');continue;}
   expect(copy.passiveName).toBe(names[id]);expect(approved.mottoAttribution).toMatch(/摘句|游戏演绎/);
   expect(copy.passiveName).toBe(approved.skillName);expect(HERO_CAST[id]).toMatchObject({name:approved.name,title:approved.theme,intro:approved.story,quote:approved.motto});
   expect(copy.quickEffect).not.toBe(approved.skillSummary);expect(copy.quickEffect.length).toBeLessThanOrEqual(32);expect(copy.skillTags.length).toBeGreaterThanOrEqual(2);
-  if(id==='xiemu'){expect(copy.quickEffect).toContain('4／8／12／16');expect(copy.detailRules).toContain('×1.5／2／3／4');}else if(id==='laohuan'){expect(copy.detailRules).toContain('每次正常弃牌后多看最多2张');expect(copy.detailRules).toContain('自己选应补的牌');expect(copy.skillTags).toEqual(['每次弃牌择牌','寻得每场1次','下一手有效']);expect(copy.detailRules).toContain('并列时自己选一组');}else if(id==='touye'){expect(copy.detailRules).toContain('分别×2／×3／×4');expect(copy.detailRules).toContain('不押时×1.15');}else if(id==='erxiang'){expect(copy.detailRules).toContain('每场2次，打出对子及以上时，选一张普通点数不为0、参与计分的牌');expect(copy.detailRules).toContain('本手参与计分的同点牌，每次计分时');expect(copy.skillTags).toEqual(['对子及以上','每场2次','重复计分也转']);}else expect(copy.detailRules).toContain(approved.skillSummary);expect(copy.detailRules).not.toMatch(/AMO_ASSIST_TYPES|pending-refill|禁止套用|不能误写|不能许诺/);expect(HERO_QUICK_COPY[id].tags.every(t=>t.length<=10)).toBe(true);
+  if(id==='xiemu'){expect(copy.quickEffect).toContain('5／10／15／20');expect(copy.detailRules).toContain('×1.25／1.5／2／2.5');}else if(id==='laohuan'){expect(copy.detailRules).toContain('每次正常弃牌后多看最多2张');expect(copy.detailRules).toContain('自己选应补的牌');expect(copy.skillTags).toEqual(['每次弃牌择牌','寻得每场1次','下一手有效']);expect(copy.detailRules).toContain('并列时自己选一组');}else if(id==='touye'){expect(copy.detailRules).toContain('分别×1.5／×2／×2.5');expect(copy.detailRules).toContain('不押时×1.05');}else if(id==='erxiang'){expect(copy.detailRules).toContain('每场2次，打出对子及以上时，选一张普通点数不为0、参与计分的牌');expect(copy.detailRules).toContain('将该牌普通点数的一半（向上取整，1–6点）从热度改加到倍率');expect(copy.skillTags).toEqual(['对子及以上','每场2次','单张半点转倍']);}else if(id==='azao'){expect(copy.detailRules).toContain('×1.25／1.75／2.25');}else expect(copy.detailRules).toContain(approved.skillSummary);expect(copy.detailRules).not.toMatch(/AMO_ASSIST_TYPES|pending-refill|禁止套用|不能误写|不能许诺/);expect(HERO_QUICK_COPY[id].tags.every(t=>t.length<=10)).toBe(true);
  }
 });
 it('projects old identities to approved names while keeping their own rules and examples',()=>{
@@ -44,7 +44,7 @@ it('same qualified type can release existing charge; copy changes never change t
  s=send(s,{type:'PlayHand',selectedIds:s.handOrder.slice(0,4)});
  s=arrange(s,['spades-7','hearts-7','clubs-8','diamonds-8','spades-9','hearts-10','clubs-11','diamonds-12']);
  const before=structuredClone(s),choice=azaoChoice(s,'two-pair');expect(choice.available).toBe(true);expect(choice.hold).toContain('同牌型未释放则清空');expect(choice.hold).toContain('仍可释放');expect(s).toEqual(before);
- const release=send(s,{type:'PlayHand',selectedIds:s.handOrder.slice(0,4),azaoRelease:true});expect(release.lastTrace?.azaoCharge).toMatchObject({release:true,multiplier:'1.5',after:{charge:0}});
+ const release=send(s,{type:'PlayHand',selectedIds:s.handOrder.slice(0,4),azaoRelease:true});expect(release.lastTrace?.azaoCharge).toMatchObject({release:true,multiplier:'1.25',after:{charge:0}});
  const hold=send(s,{type:'PlayHand',selectedIds:s.handOrder.slice(0,4)});expect(hold.lastTrace?.azaoCharge).toMatchObject({release:false,after:{charge:0}});
 });
 it('live used/disabled reasons and ordinary wager factor retain their authoritative meanings',()=>{

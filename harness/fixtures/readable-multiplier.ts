@@ -2,11 +2,12 @@ import {createRun} from '../../src/domain/run';
 import {Rational} from '../../src/domain/rational';
 import {newRunIdentity} from '../../src/game/RunLaunch';
 import {r2CreateJoker} from '../../src/domain/r2Run';
+import {r2BalatroMathBase} from '../../src/domain/r2GroupUpgrade';
 import {energySend} from './score-energy';
 /** Controlled public deck, level and saved growth. NOT the reported natural runs. */
 export function readableMultiplierFixture(kind:'group'|'straight'){
  const route=kind==='group'?'group':'straight';
- let state=createRun({seed:'readable-multiplier/'+kind,runId:'controlled/readable-multiplier/'+kind,characterId:'erxiang',rulesVersion:'r2',r2Identity:newRunIdentity('erxiang',route),openingRoute:route,modeConfig:{mode:'standard',difficulty:0,challengeId:null,programsEnabled:false}});
+ let state=createRun({seed:'readable-multiplier/'+kind,runId:'controlled/readable-multiplier/'+kind,characterId:'erxiang',rulesVersion:'r2',r2Identity:r2BalatroMathBase(newRunIdentity('erxiang',route)) as {contentVersion:string;contentHash:string},openingRoute:route,modeConfig:{mode:'standard',difficulty:0,challengeId:null,programsEnabled:false}});
  state=energySend(energySend(state,{type:'LeaveShop'}),{type:'EnterStage'});
  const selectedIds=state.handOrder.slice(0,kind==='group'?4:5);
  selectedIds.forEach((id,i)=>Object.assign(state.deckInstances.find(c=>c.id===id)!,{rank:kind==='group'?i<2?7:9:3+i,suit:i%2?'hearts':'spades'}));

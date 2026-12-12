@@ -3,7 +3,7 @@ import {createRun,applyCommand,type Action,type R2RunState} from '../src/domain/
 import {newRunIdentity} from '../src/game/RunLaunch';
 import {groupGrowthCausality} from '../src/game/JokerGrowthCausality';
 import {fractionText} from '../src/game/scoreText';
-const cases=[['b10','growth-current-49','heat','热度',{n:'10',d:'1'},{n:'20',d:'1'}],['b03','growth-current-45','multiplier','倍率',{n:'1',d:'4'},{n:'1',d:'2'}]] as const;
+const cases=[['b10','growth-current-49','heat','热度',{n:'6',d:'1'},{n:'12',d:'1'}],['b03','growth-current-45','multiplier','倍率',{n:'1',d:'4'},{n:'1',d:'2'}]] as const;
 function send(s:R2RunState,action:Action):R2RunState{const r=applyCommand(s,{runId:s.runId,commandId:s.runId+'/'+s.commandSeq,expectedSeq:s.commandSeq,action});expect(r.ok,r.ok?'':r.code).toBe(true);if(!r.ok)throw Error(r.code);return r.state;}
 function purchased(id:string,seed:string){const s=createRun({seed,runId:'run/'+seed+'/laohuan',characterId:'laohuan',rulesVersion:'r2',r2Identity:newRunIdentity('laohuan','group'),openingRoute:'group',modeConfig:{mode:'standard',difficulty:0,challengeId:null,programsEnabled:false}}) as R2RunState;s.gold=Math.max(s.gold,6);const o=s.shop!.offers.find(o=>o.definitionId===id&&o.edition==='none'&&o.price<=s.gold);expect(o).toBeDefined();return send(s,{type:'BuyOffer',offerId:o!.offerId});}
 function pair(s:R2RunState){const cards=s.handOrder.map(id=>s.deckInstances.find(c=>c.id===id)!);const c=cards.find(c=>cards.filter(x=>x.rank===c.rank).length>=2);expect(c).toBeDefined();return cards.filter(x=>x.rank===c!.rank).slice(0,2).map(c=>c.id);}

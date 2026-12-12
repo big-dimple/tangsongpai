@@ -25,7 +25,7 @@ it.each(['group','straight','flush'] as const)('%s authored before/after matches
 });
 it('wager example marks five discards from eight and keeps both outcomes and post-wager restrictions',()=>{
  const s=heroPlaySample('touye');expect(s.before.cards).toHaveLength(8);expect(s.before.marked).toHaveLength(5);expect(s.after.cards).toHaveLength(8);
- expect(s.result).toContain('×2');expect(s.result).toContain('×0.85');expect(s.result).toContain('非必中');expect(s.after.label).toContain('新摸Q♦参与两对');expect(s.before.label).not.toContain('未成');expect(s.cost).toContain('不能再弃');expect(s.cost).toContain('工具');expect(s.cost).toContain('调唐宋牌');
+ expect(s.result).toContain('×1.5');expect(s.result).toContain('×0.85');expect(s.result).toContain('非必中');expect(s.after.label).toContain('新摸Q♦参与两对');expect(s.before.label).not.toContain('未成');expect(s.cost).toContain('不能再弃');expect(s.cost).toContain('工具');expect(s.cost).toContain('调唐宋牌');
 });
 it('the displayed wager succeeds only when its newly drawn Q actually joins the two-pair hand',()=>{
  const sample=heroPlaySample('touye');let s=createRun({seed:'selection-wager-example',runId:'selection/wager',characterId:'touye',rulesVersion:'r2',r2Identity:newRunIdentity('touye','group'),openingRoute:'group',modeConfig:{mode:'standard',difficulty:0,challengeId:null,programsEnabled:false}});
@@ -37,7 +37,7 @@ it('the displayed wager succeeds only when its newly drawn Q actually joins the 
  s=send(s,{type:'DiscardHand',selectedIds:discard,touyeBet:{target:'two-pair',snapshotToken:touyeChoice(s,discard).snapshotToken}});
  expect(s.handOrder).toEqual(sample.after.cards.map(cardId));
  const after=send(s,{type:'PlayHand',selectedIds:s.handOrder.slice(0,4)});
- expect(after.lastTrace?.touyeWager).toMatchObject({outcome:'won',multiplier:'2',core:{activeNewIds:[incoming[0]]}});
+ expect(after.lastTrace?.touyeWager).toMatchObject({outcome:'won',multiplier:'1.5',core:{activeNewIds:[incoming[0]]}});
  expect(after.lastTrace?.handType).toBe('two-pair');
 });
 it('selection permits an already formed wager and clearly names its real risk',()=>{

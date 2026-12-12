@@ -42,8 +42,9 @@ export function r2MechanismBadge(definition:R2JokerDefinition){
   if(operations.some(operation=>operation.kind==='refund-hand-limited'))return {label:'返还出牌',value:'本场1次',paper:0xe2e3ed};
   const coefficient=operations.find(operation=>operation.kind==='add-coefficient');
   if(coefficient?.kind==='add-coefficient')return {label:'系数成长',value:'+'+fractionText(coefficient.value)+' 系数',paper:0xf0d3c7};
-  const alternation=operations.find(operation=>operation.kind==='multiply-coefficient-once');
+  const alternation=operations.find(operation=>operation.kind==='multiply-coefficient-once'||operation.kind==='add-coefficient-once');
   if(alternation?.kind==='multiply-coefficient-once')return {label:'交替成长',value:'系数 ×'+fractionText(alternation.value),paper:0xf0d3c7};
+  if(alternation?.kind==='add-coefficient-once')return {label:'交替成长',value:'系数 +'+fractionText(alternation.value),paper:0xf0d3c7};
   const rescue=operations.find(operation=>operation.kind==='rescue-multiplier');
   if(rescue?.kind==='rescue-multiplier')return {label:'首次弃牌备倍率',value:'×'+fractionText(rescue.value),paper:0xe2e3ed};
   const income=operations.find(operation=>operation.kind==='add-gold-per-held'||operation.kind==='add-gold-per-capital');
@@ -121,7 +122,7 @@ export function r2JokerExtraHelp(definition:R2JokerDefinition):string {
   if(definition.modifiers?.some(modifier=>modifier.kind==='four-flush'))notes.push('四张只用于普通同花，同花顺与扩展同花牌型仍须五张；同时允许四张顺子时，四张同花连续牌按普通同花结算。');
   if(definition.modifiers?.some(modifier=>modifier.kind==='consumable-capacity'))notes.push('与长期道具合计最多4个消耗品槽；出售或牺牲后超容量会拒绝，须先处理超额库存。');
   const operations=definition.hooks.flatMap(hook=>hook.operations);
-  if(operations.some(operation=>operation.kind==='read-coefficient'))notes.push(operations.some(operation=>operation.kind==='multiply-coefficient-once')?'本次出牌读取开始时已保存的系数；出牌结算后的成长从下一次出牌生效。':'本手读取出牌开始时已保存的乘法系数；成功过关的新增系数从后续出牌生效。');
+  if(operations.some(operation=>operation.kind==='read-coefficient'))notes.push(operations.some(operation=>operation.kind==='multiply-coefficient-once'||operation.kind==='add-coefficient-once')?'本次出牌读取开始时已保存的系数；出牌结算后的成长从下一次出牌生效。':'本手读取出牌开始时已保存的乘法系数；成功过关的新增系数从后续出牌生效。');
   if(operations.some(operation=>operation.kind==='reset-coefficient'))notes.push('本场包含入场前准备商店的销售；出售其他唐宋牌立即重置系数，出售后再买回不恢复旧系数。');
   if(operations.some(operation=>operation.kind==='chance-add-heat'))notes.push('每个有效实例每手只判断一次；扑克重触发不增加判断，演出和回看不再抽随机结果。');
   if(operations.some(operation=>operation.kind==='refund-hand-limited'))notes.push('每场最多返还一次，先于耗尽失败判断；致胜四条、五条及扩展牌型不返还，实际出牌序号不回退。');

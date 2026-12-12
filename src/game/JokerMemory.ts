@@ -1,6 +1,6 @@
 import {cardDefinitionName} from './tangsongCardNames';
 import {coefficientLabelCandidates} from './JokerLabel';
-import {isHouseJoker,R2_ROUTE_GROWTH_JOKERS,R2_TARGETED_VALUE_JOKERS,R2_PURCHASE_VALUE_JOKERS} from '../content/r2RouteGrowthJokers';
+import {isHouseJoker,R2_ROUTE_GROWTH_JOKERS,R2_TARGETED_VALUE_JOKERS,R2_PURCHASE_VALUE_JOKERS,R2_BALATRO_JOKERS} from '../content/r2RouteGrowthJokers';
 import {r2DiscardCost} from '../domain/r2Run';
 import {R2_GROUP_UPGRADE_IDS,R2_GROUP_UPGRADE_JOKERS} from '../content/r2GroupUpgradeJokers';
 import {R2_COMBO_GROWTH_JOKERS,R2_COMBO_GROWTH_IDS} from '../content/r2ComboGrowthJokers';
@@ -76,6 +76,7 @@ function operationDescription(op:Operation,ctx:JokerMemoryContext):string {
   case'add-growth':return'单次成长 +'+fractionText(op.value)+'，封顶'+fractionText(op.cap);
   case'read-coefficient':return'读取当前保存的倍率系数';
   case'multiply-coefficient-once':return'每场首次不同的两对及以上出牌接续后系数 ×'+fractionText(op.value)+'，下一次生效，封顶'+fractionText(op.cap);
+  case'add-coefficient-once':return'每场首次不同的两对及以上出牌接续后系数 +'+fractionText(op.value)+'，下一次生效，封顶'+fractionText(op.cap);
   case'arm-rescue':return'自动准备一次倍率，后续弃牌不叠加';
   case'consume-rescue':return'下一次实际出牌后消耗，无论牌型是否符合或被封禁';
   case'rescue-multiplier':return'已准备倍率时 ×'+fractionText(op.value);
@@ -124,7 +125,7 @@ function hookStatus(phase:HookPhase,c:Condition,operations:readonly Operation[],
  return(phase==='onCardScore'?active.some(matches):phase==='onHeldCard'?validHeld.some(matches):matches())?'条件满足':'当前未满足';
 }
 export function jokerMemory(definition:R2JokerDefinition,instance:R2JokerInstance|undefined,ctx:JokerMemoryContext){
- const combo=R2_COMBO_GROWTH_IDS.includes(definition.id)&&(R2_COMBO_GROWTH_JOKERS.includes(definition)||R2_ROUTE_GROWTH_JOKERS.includes(definition));
+ const combo=R2_COMBO_GROWTH_IDS.includes(definition.id)&&(R2_COMBO_GROWTH_JOKERS.includes(definition)||R2_ROUTE_GROWTH_JOKERS.includes(definition)||R2_BALATRO_JOKERS.includes(definition));
  const hooks=definition.hooks.map(h=>({phase:h.phase,timing:phaseLabels[h.phase],condition:r2ConditionDescription(h.condition),mechanism:h.operations.map(op=>operationDescription(op,ctx)).join('；'),status:combo&&h.operations.some(op=>op.kind==='rescue-multiplier')&&!instance?.counters?.rescueArmed?'当前未满足' as const:hookStatus(h.phase,h.condition,h.operations,ctx),history:ctx.inStage&&['stage-played-maximum','stage-hand-types-all','no-joker-sale-this-stage'].includes(h.condition.kind)?r2TransactionConditionMatches(h.condition,ctx.transaction)?'已提交资格保持；未宣称奖励触发':'已提交资格尚未满足或已破坏':''}));
  const staticRules=(definition.modifiers??[]).map(m=>modifierDescription(m,ctx)),life=definition.hooks.flatMap(h=>h.operations.filter(op=>op.kind==='expire-after-hands'))[0];
  // Missing additive storage is a real zero, never a claim about its history.
@@ -154,7 +155,7 @@ export function jokerMemory(definition:R2JokerDefinition,instance:R2JokerInstanc
  const comboLabels:Record<string,string[]>={a06:['两对以上×系数'],f10:[definition.hooks.some(h=>h.condition.kind==='opening-discard')?'出牌前首弃备倍率':'首弃前看手牌'],d12:[incomeOp?.kind==='add-gold-per-held'?'成型留≥'+incomeOp.minimum+'给金':'条件 ›'],e04:[incomeOp?.kind==='add-gold-per-capital'?'奖励前每'+incomeOp.divisor+'金+1':'条件 ›']};
  const groupIncome=definition.hooks.flatMap(h=>h.operations).find(o=>o.kind==='add-gold');
  const groupLabels:Record<string,string[]>={b03:['同点组合长倍率'],b06:['最大同点组再计'],b08:[groupIncome?.kind==='add-gold'?'同点组合过关+'+groupIncome.amount+'金':'条件 ›'],b10:['同点组合长热度']};
- const grouped=R2_GROUP_UPGRADE_IDS.includes(definition.id)&&(R2_GROUP_UPGRADE_JOKERS.includes(definition)||R2_TARGETED_VALUE_JOKERS.includes(definition)||R2_PURCHASE_VALUE_JOKERS.includes(definition));
+ const grouped=R2_GROUP_UPGRADE_IDS.includes(definition.id)&&(R2_GROUP_UPGRADE_JOKERS.includes(definition)||R2_TARGETED_VALUE_JOKERS.includes(definition)||R2_PURCHASE_VALUE_JOKERS.includes(definition)||R2_BALATRO_JOKERS.includes(definition));
  const d07Value=definition.id==='d07'?definition.hooks[0]?.operations[0]:undefined;
  const firstScoreValue=isAssistFirstScore(definition)?definition.hooks[0].operations[0]:undefined;
  const fixed=(definition.id==='b03'||definition.id==='b10'||definition.id==='d10')?definition.hooks.find(h=>h.phase==='jokerScore'&&h.condition.kind==='always'&&h.operations.length===1&&(h.operations[0].kind==='add-heat'||h.operations[0].kind==='add-multiplier'))?.operations[0]:undefined;

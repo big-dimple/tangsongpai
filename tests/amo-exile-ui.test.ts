@@ -11,5 +11,5 @@ it('removes chosen sacrifice from public held-card feedback before commitment wi
  const view=Object.create(GameScene.prototype) as any;Object.assign(view,{run,selectedIds:new Set(run.handOrder.slice(0,2)),assistIds:[],amoExile:true});
  const before=structuredClone(run),chosen=view.selectionPreview();expect(chosen.heldIds).toEqual([]);expect(chosen.discardedIds).toHaveLength(6);
  view.amoExile=false;expect(view.selectionPreview().heldIds).toHaveLength(6);expect(run).toEqual(before);
- const explanation=heroExplanationCopy('amo',run);expect(explanation.hero.passiveName).toBe('贬谪');expect(explanation.hero.detailRules).toContain('×3');expect(explanation.when).not.toContain('两对');
+ const explanation=heroExplanationCopy('amo',run);expect(explanation.hero.passiveName).toBe('贬谪');expect(explanation.hero.detailRules).toContain('×2');expect(explanation.when).not.toContain('两对');
 });

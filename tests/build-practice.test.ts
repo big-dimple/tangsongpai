@@ -8,7 +8,7 @@ import {buildFallback} from '../src/game/BuildFallback';
 
 function fixture():R2RunState {
  const s=createRun({rulesVersion:'r2',runId:'build-practice',seed:'build-practice',characterId:'laohuan',r2Identity:newRunIdentity('laohuan','group'),openingRoute:'group'});
- s.gold=80;s.handLevels={'high-card':1,pair:1,'two-pair':4,'three-kind':7,straight:10,flush:13,'full-house':16,'four-kind':19,'straight-flush':22,'five-kind':25,'flush-house':28,'flush-five':29};
+ s.gold=100;s.handLevels={'high-card':1,pair:1,'two-pair':4,'three-kind':7,straight:10,flush:13,'full-house':16,'four-kind':19,'straight-flush':22,'five-kind':25,'flush-house':28,'flush-five':29};
  s.shop!.offers=[];s.shop!.toolOffers=[];s.shop!.itemOffers=[];return s;
 }
 function send(s:R2RunState,action:Action):R2RunState {const r=applyCommand(s,{runId:s.runId,commandId:s.runId+'/command/'+(s.commandSeq+1),expectedSeq:s.commandSeq,action});expect(r.ok).toBe(true);if(!r.ok)throw Error(r.code);return r.state;}
@@ -37,7 +37,7 @@ describe('build journey immediate upgrades use current domain quotes',()=>{
  it('keeps cash-short options inspectable and never rejects immediate practice for full inventory',()=>{
   const s=fixture();s.gold=1;s.consumables=[{instanceId:'full/0',definitionId:'T01'},{instanceId:'full/1',definitionId:'T08'},{instanceId:'full/2',definitionId:'T09'}];const before=structuredClone(s),rows=buildPracticeOptions(s,'group');
   expect(rows.length).toBeGreaterThan(0);for(const row of rows){expect(row.affordable).toBe(false);expect(row.decision).toContain('还差 '+(-row.quote.goldAfter)+' 金');}
-  s.gold=80;expect(buildPracticeOptions(s,'group').every(r=>r.affordable)).toBe(true);expect(buildFallback(s,'group')?.choice?.source).toBe('practice');s.gold=1;expect(s).toEqual(before);
+  s.gold=100;expect(buildPracticeOptions(s,'group').every(r=>r.affordable)).toBe(true);expect(buildFallback(s,'group')?.choice?.source).toBe('practice');s.gold=1;expect(s).toEqual(before);
  });
  it('omits current-service claims for an old identity or non-shop phase',()=>{
   const old=createRun({rulesVersion:'r2',seed:'old-practice',runId:'old-practice',characterId:'laohuan'});old.handLevels={pair:1};expect(buildPracticeOptions(old,'group')).toEqual([]);expect(buildPracticeStatus(old,'group')).toContain('当前身份没有');
@@ -49,7 +49,7 @@ describe('build journey immediate upgrades use current domain quotes',()=>{
   expect(refreshed.shop!.basicChoice).toEqual(bought.shop!.basicChoice);
  });
  it('never reports missing route goods or upgrade support when a route service is available',()=>{
-  const s=fixture();for(const focus of BUILD_FOCUS){const facts=buildJourneyFacts(s,focus);expect(facts.gaps.join('\n')).not.toContain('本店没有该方向对应商品');expect(facts.gaps.join('\n')).not.toContain('当前没有对应改牌/升型工具');const fallback=buildFallback(s,focus)!;expect(fallback.choice?.source).toBe('practice');expect(fallback.choice?.quote).toEqual(buildPracticeOptions(s,focus)[0].quote);expect(fallback.reason).toContain('留80金');}
+  const s=fixture();for(const focus of BUILD_FOCUS){const facts=buildJourneyFacts(s,focus);expect(facts.gaps.join('\n')).not.toContain('本店没有该方向对应商品');expect(facts.gaps.join('\n')).not.toContain('当前没有对应改牌/升型工具');const fallback=buildFallback(s,focus)!;expect(fallback.choice?.source).toBe('practice');expect(fallback.choice?.quote).toEqual(buildPracticeOptions(s,focus)[0].quote);expect(fallback.reason).toContain('留100金');}
  });
  it('does not remove a valid practice alternative when a real Joker recommendation exists',()=>{
   const s=fixture();s.shop!.offers=[{offerId:'real/b10',definitionId:'b10',price:4,consumed:false}];const facts=buildJourneyFacts(s,'group');expect(facts.decision.choices.length).toBeGreaterThan(0);expect(facts.practices).toHaveLength(R2_GROUP_HAND_TYPES.length);expect(facts.decision.choices[0].kind).toBe('jokers');

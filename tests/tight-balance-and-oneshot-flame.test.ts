@@ -6,7 +6,7 @@ import {newRunIdentity,launchIdentity} from '../src/game/RunLaunch';
 import {R2_TIGHT_BALANCE_TARGETS,lockR2ChapterTargets,r2StageSpec} from '../src/domain/r2Chapter';
 import {R2_TIGHT_ROUTE_RULE,r2RouteFactor} from '../src/domain/r2RouteGrowth';
 import {R2_LEGACY_CONTENT_HASH,R2_LEGACY_CONTENT_VERSION,r2CreateJoker} from '../src/domain/r2Run';
-import {isR2TightBalance,r2BasicChoiceBasePrice,r2TightBalanceBase} from '../src/domain/r2GroupUpgrade';
+import {isR2TightBalance,r2BalatroMathBase,r2BasicChoiceBasePrice,r2TightBalanceBase} from '../src/domain/r2GroupUpgrade';
 import {r2PracticeBasePriceFor} from '../src/domain/r2Practice';
 import {r2PaidRerollPrice,r2ProgramGoldAmount,r2RerollBounds,r2StageClearBaseGold} from '../src/domain/r2Shop';
 import {r2RunModeConfig} from '../src/content/r2Modes';
@@ -44,7 +44,7 @@ afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 describe('tight-balance-v1 progression and economy contract',()=>{
   it('applies per-difficulty progressive target curves across D0-D3 while preserving prior identities',()=>{
     for(const d of [0,1,2,3] as const){
-      const id=newRunIdentity('erxiang','group');
+      const id=r2BalatroMathBase(newRunIdentity('erxiang','group')) as {contentVersion:string;contentHash:string};
       expect(isR2TightBalance(id)).toBe(true);
       for(let chapter=1;chapter<=8;chapter++){
         const base=R2_TIGHT_BALANCE_TARGETS[d][chapter-1];
@@ -58,7 +58,7 @@ describe('tight-balance-v1 progression and economy contract',()=>{
       round(s);
     }
 
-    const pre=r2TightBalanceBase(newRunIdentity('erxiang','group')) as {contentVersion:string;contentHash:string};
+    const pre=r2TightBalanceBase(r2BalatroMathBase(newRunIdentity('erxiang','group'))) as {contentVersion:string;contentHash:string};
     expect(isR2TightBalance(pre)).toBe(false);
     const oldD3=createRun({rulesVersion:'r2',seed:'old-d3',runId:'old-d3',characterId:'erxiang',r2Identity:pre,openingRoute:'group',modeConfig:{mode:'standard',difficulty:3,challengeId:null,programsEnabled:false}});
     expect(oldD3.gold).toBe(4);
@@ -72,7 +72,7 @@ describe('tight-balance-v1 progression and economy contract',()=>{
   });
 
   it('tightens shop prices, rerolls, program rewards, xiemu tiers, and clear gold without migrating restock-v1',()=>{
-    const id=newRunIdentity('xiemu','group');
+    const id=r2BalatroMathBase(newRunIdentity('xiemu','group')) as {contentVersion:string;contentHash:string};
     expect(r2BasicChoiceBasePrice('T08',id)).toBe(3);
     expect(r2BasicChoiceBasePrice('T03',id)).toBe(4);
     expect(r2BasicChoiceBasePrice('T13',id)).toBe(4);

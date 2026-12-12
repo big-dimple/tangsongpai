@@ -46,16 +46,16 @@ it('Huabujing separates discard growth from next actual consuming read, includin
  const {s,j,ctx,flush,fullHouse}=fixture('c05');j.growth.pendingHeat={n:'40',d:'1'};const copy=selectionExperience(s,j,ctx(fullHouse));expect(copy.label).toBe('本手热+40');expect(copy.growth!.status).toBe('unmet');expect(copy.body).toContain('下一次实际读取后消耗');expect(selectionExperience(s,j,ctx(flush.slice(0,2),true)).growth!.status).toBe('ready');
  const r=applyCommand(s,{runId:s.runId,commandId:s.runId+'/command/'+(s.commandSeq+1),expectedSeq:s.commandSeq,action:{type:'PlayHand',selectedIds:fullHouse}});expect(r.ok).toBe(true);if(r.ok){expect(r.state.jokers[0].growth.pendingHeat).toEqual({n:'0',d:'1'});expect(r.state.lastTrace!.events.some(e=>e.sourceDefinitionId==='c05'&&e.operation==='consume-growth'&&e.value.n==='40')).toBe(true);}
 });
-it('Dataijie keeps immediate +50 separate from always-read heat, and neutral new storage stays honest',()=>{
- const {s,j,ctx,flush}=fixture('c04');const no=selectionExperience(s,j,ctx());expect(no.body).toContain('即时效果：热度+50；所选不满足');expect(no.label).toBe('本手热+1');
- const hand=s.handOrder.map(id=>s.deckInstances.find(c=>c.id===id)!);hand.slice(0,5).forEach((c,i)=>Object.assign(c,{rank:i+2,suit:i%2?'clubs':'hearts'}));const straight=selectionExperience(s,j,ctx(s.handOrder.slice(0,5)));expect(straight.body).toContain('即时效果：热度+50；所选满足');expect(straight.growth!.status).toBe('ready');
+it('Dataijie keeps immediate +30 separate from always-read heat, and neutral new storage stays honest',()=>{
+ const {s,j,ctx,flush}=fixture('c04');const no=selectionExperience(s,j,ctx());expect(no.body).toContain('即时效果：热度+30；所选不满足');expect(no.label).toBe('本手热+1');
+ const hand=s.handOrder.map(id=>s.deckInstances.find(c=>c.id===id)!);hand.slice(0,5).forEach((c,i)=>Object.assign(c,{rank:i+2,suit:i%2?'clubs':'hearts'}));const straight=selectionExperience(s,j,ctx(s.handOrder.slice(0,5)));expect(straight.body).toContain('即时效果：热度+30；所选满足');expect(straight.growth!.status).toBe('ready');
  const empty=fixture();empty.j.growth.multiplier={n:'0',d:'1'};const zero=selectionExperience(empty.s,empty.j,empty.ctx());expect(zero.label).toBe('本手倍+0');expect(zero.readiness).toBe('unmet');expect(selectionExperience(empty.s,empty.j,{...empty.ctx(),facts:undefined}).label).toBe('待选·倍+0');
 });
 
 it.each([
  ['1587','800','×≈1.98','1,587/800'],
  ['36501','16000','×≈2.28','36,501/16,000'],
- ['1000000','1','×100万','1,000,000'],
+ ['4','1','×4','4'],
 ])('offers short honest first-layer a06 reads for %s/%s and keeps the scorer and details exact',async(n,d,short,exact)=>{
  const {jokerMemory}=await import('../src/game/JokerMemory');
  const {s,j,ctx,fullHouse}=fixture('a06');j.growth.coefficient={n,d};const before=JSON.stringify(s);

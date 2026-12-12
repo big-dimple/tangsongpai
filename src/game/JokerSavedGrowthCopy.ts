@@ -20,7 +20,7 @@ export function jokerSavedGrowthCopy(definition:R2JokerDefinition,instance:R2Jok
   else notes.push((coefficient?'倍率系数':'已攒'+label)+'跨手、跨场保留；新增从后续出牌生效，不补算刚结束的一手。');
  }
  if(operations.some(o=>o.kind==='update-score-growth'))notes.push('比分成长只在本手实际比分超过上手时增加；未超过会归零，到上限也可能归零。');
- if(operations.some(o=>o.kind==='multiply-coefficient-once'))notes.push('倍率系数每场最多成长一次。');
+ if(operations.some(o=>o.kind==='multiply-coefficient-once'||o.kind==='add-coefficient-once'))notes.push('倍率系数每场最多成长一次。');
  const reset=operations.find(o=>o.kind==='reset-coefficient');
  if(reset?.kind==='reset-coefficient')notes.push('牌面所述出售事件会把倍率系数重置为×'+fractionText(reset.initial)+'。');
  notes.push('出售这张牌后，随牌保存的成长一并丢失。');

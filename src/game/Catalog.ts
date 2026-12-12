@@ -20,7 +20,7 @@ export interface CatalogEntry {ability?:import('./CardCopy').CardAbilityCopy;key
 function jokerUses(d:R2JokerDefinition):string[]{
  const kinds=d.hooks.flatMap(h=>h.operations.map(o=>o.kind)),mods=d.modifiers?.map(m=>m.kind)??[],uses:string[]=[];
  if(kinds.some(k=>['add-heat','add-multiplier','multiply-multiplier','read-growth','read-coefficient','consume-growth','chance-add-heat','add-heat-per-gold','add-heat-per-empty-slot','rescue-multiplier'].includes(k))||mods.some(m=>['four-straight','four-flush'].includes(m)))uses.push('计分');
- if(kinds.some(k=>['add-growth','add-coefficient','multiply-coefficient-once','update-score-growth'].includes(k)))uses.push('成长');
+ if(kinds.some(k=>['add-growth','add-coefficient','multiply-coefficient-once','add-coefficient-once','update-score-growth'].includes(k)))uses.push('成长');
  if(kinds.includes('retrigger-card'))uses.push('重触');
  if(kinds.some(k=>/gold|refund|reward|rescue/.test(k))||mods.some(m=>/discount|interest/.test(m)))uses.push('资源');
  if(mods.some(m=>m==='hand-limit'||m==='consumable-capacity'))uses.push('扩容');
@@ -59,7 +59,7 @@ export function catalogFacts(run?:R2RunState){
  }
  for(const d of R2_LONG_TERM_ITEMS){const info=itemInfo(d.id);entries.push({key:'item/'+d.id,id:d.id,kind:'item',name:info.name,summary:info.summary,rules:info.description,current:run?.longTermItems.includes(d.id)?'当前持有长期道具；作用按原规则时点。':run?'未持有当前实例；以下仅为规则资料。':'没有当前保存局；以下仅为规则资料。',sources:sources('item',d.id),uses:operationUses(d.operation.kind),thumbnail:info.artUrl,portrait:goodsArtPortrait(info)});}
  const mods=run?readR2Modifiers(run.jokers,definitions):{};
- for(const id of R2_HAND_TYPES){const rules=handTypeRuleReference(id,run?.handLevels??{},mods);entries.push({key:'hand/'+id,id,kind:'hand',name:HAND_LABELS[id],summary:rules.split('\n')[1],rules,current:run?.handLevels[id]!==undefined?'本局已发现 · 当前保存Lv'+run.handLevels[id]:run?'本局尚无发现记录；以下仅为Lv1规则参考。':'没有当前保存局；以下仅为Lv1规则参考。',sources:sources('hand',id),uses:['计分']});}
+ for(const id of R2_HAND_TYPES){const rules=handTypeRuleReference(id,run?.handLevels??{},mods,run);entries.push({key:'hand/'+id,id,kind:'hand',name:HAND_LABELS[id],summary:rules.split('\n')[1],rules,current:run?.handLevels[id]!==undefined?'本局已发现 · 当前保存Lv'+run.handLevels[id]:run?'本局尚无发现记录；以下仅为Lv1规则参考。':'没有当前保存局；以下仅为Lv1规则参考。',sources:sources('hand',id),uses:['计分']});}
  return {identity,label:run?'当前保存局规则':'当前新局规则资料',entries};
 }
 export interface CatalogQuery {name:string;kind:CatalogKind|'';use:string;source:CatalogSource|'公开内容'|''}

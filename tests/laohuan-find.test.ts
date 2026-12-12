@@ -56,7 +56,7 @@ it('真实并列组选择、预览与计分时点，及来源篡改拒绝',()=>{
  const rank=s.deckInstances.find(c=>c.id===targets[0])!.rank;
  const cmd={runId:s.runId,commandId:'find/score',expectedSeq:s.commandSeq,action:{type:'PlayHand' as const,selectedIds:targets,laohuanFindRank:rank}};
  const result=applyCommand(s,cmd);expect(result.ok).toBe(true);if(!result.ok)return;
- expect(result.state.lastTrace?.laohuanFind).toMatchObject({rank,multiplier:2,afterUsed:true});
+ expect(result.state.lastTrace?.laohuanFind).toMatchObject({rank,multiplier:1.5,afterUsed:true});
  expect(result.state.lastTrace!.events.findIndex(e=>e.reasonKey==='laohuan.find')).toBe(result.state.lastTrace!.events.findIndex(e=>e.phase==='finalScore')-1);
  expect(readCheckpoint(makeCheckpoint(result.state,[cmd])).ok).toBe(true);
  expect(applyCommand(result.state,cmd)).toMatchObject({ok:true,duplicate:true});
@@ -113,7 +113,7 @@ it('AI 使用公开批次和显式组意图，重复预览不改 RNG 或牌序',
  const hand=s.handOrder.map(id=>s.deckInstances.find(c=>c.id===id)!),context=r2ScoreContext(s,hand,candidates),stage=s.stage!;
  const build=(chosen:number|null):AiHandInput=>({hand,jokers:s.jokers,definitions:r2JokerDefinitionsFor(s),handRules:context.handRules,disabledIds:stage.disabledIds,ordinaryPointsSuppressedIds:[],boss:context.boss,stageIndex:stage.index,sealedJokerIds:context.sealedJokerIds,challengeDisabledJokerId:context.challengeDisabledJokerId,resources:{gold:s.gold,handsLeft:stage.handsLeft,playIndex:stage.playIndex,discardsUsed:stage.discardsUsed,stageHeat:stage.heat,target:stage.targetHeat},contentVersion:s.contentVersion,score:aiScoreContext({...context,handLevels:s.handLevels,previousHandType:stage.previousHandType,wager:stage.wagerSelected},{laohuanFindRank:chosen})});
  const before=structuredClone(s),chosen=build(rank),plain=build(null);expect(aiHandKey(chosen)).not.toBe(aiHandKey(plain));
- expect(previewR2Hand(aiHandScoreInput(chosen,candidates)).scoreRange.minimum).toBe(String(BigInt(previewR2Hand(aiHandScoreInput(plain,candidates)).scoreRange.minimum)*2n));
+ expect(previewR2Hand(aiHandScoreInput(chosen,candidates)).scoreRange.minimum).toBe(String(BigInt(previewR2Hand(aiHandScoreInput(plain,candidates)).scoreRange.minimum)*3n/2n));
  expect(rankAiHandCandidates(chosen).status).toBe('ready');expect(s).toEqual(before);
 });
 it('发动寻得保存失败不消耗次数，重试仅提交原出牌',async()=>{
@@ -124,7 +124,7 @@ it('发动寻得保存失败不消耗次数，重试仅提交原出牌',async()=
  const run=await SavedRun.start(store,s,slots);expect((await run.dispatch({type:'DiscardHand',selectedIds:s.handOrder.slice(0,2)})).ok).toBe(true);expect((await run.dispatch({type:'ChooseRefill',selectedIds:pair})).ok).toBe(true);
  const before=structuredClone(run.state);fail=true;expect(await run.dispatch({type:'PlayHand',selectedIds:pair,laohuanFindRank:9})).toMatchObject({ok:false,code:'save-failed'});expect(run.state).toEqual(before);
  const result=await run.retry();expect(result.ok).toBe(true);if(!result.ok)return;
- expect(run.state.stage!.laohuanFindUsed).toBe(true);expect(run.state.lastTrace!.laohuanFind?.multiplier).toBe(2);expect(run.state.stage!.laohuanFindBatch).toEqual([]);
+ expect(run.state.stage!.laohuanFindUsed).toBe(true);expect(run.state.lastTrace!.laohuanFind?.multiplier).toBe(1.5);expect(run.state.stage!.laohuanFindBatch).toEqual([]);
  expect(await run.submit(run.journal.at(-1)!)).toMatchObject({ok:true,duplicate:true});expect(SavedRun.restore(store,slots).state).toEqual(run.state);
 });
 it.each([2,3,4,5])('本批 %i 张同点有效牌使用正确档位',count=>{
@@ -167,7 +167,7 @@ it('回放与效果说明读取已提交的点数、数量和倍率',()=>{
  s=laohuanSend(s,{type:'DiscardHand',selectedIds:s.handOrder.slice(0,2)});s=laohuanSend(s,{type:'ChooseRefill',selectedIds:pair});s=laohuanSend(s,{type:'PlayHand',selectedIds:pair,laohuanFindRank:9});
  const trace=s.lastTrace!,event=trace.events.find(e=>e.reasonKey==='laohuan.find')!;
  expect(savedHeroAttachment(trace,'laohuan')?.targetIds).toEqual(pair);expect(heroScoreAction(trace,event)?.targetIds).toEqual(pair);
- expect(savedBenefit(s,trace,event)?.effect).toContain('2张刚换的同点牌计分 · ×2');expect(JSON.stringify(formatScoreReview(s,trace))).toContain('寻得 · 9 2张');
+ expect(savedBenefit(s,trace,event)?.effect).toContain('2张刚换的同点牌计分 · ×1.5');expect(JSON.stringify(formatScoreReview(s,trace))).toContain('寻得 · 9 2张');
 });
 it('旧身份与新身份相同种子及弃牌序列保持补牌和随机流',()=>{
  const old=laohuanDiscardFixture(0,oldFindIdentity());

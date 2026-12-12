@@ -562,17 +562,17 @@ describe('guided first-run creation and real transactions',()=>{
     expect(isGuidedTutorialRunId(run.state.runId)).toBe(true);
     expect(run.state).toMatchObject({mode:'tutorial',phase:'await-input',stageIndex:0,commandSeq:3,gold:6});
     expect(run.state.handOrder).toEqual(['clubs-4','hearts-5','clubs-5','spades-14','diamonds-4','clubs-7','spades-11','hearts-10']);
-    expect(run.state.stage).toMatchObject({targetHeat:'400',handsLeft:4,discardsLeft:3});
+    expect(run.state.stage).toMatchObject({targetHeat:'300',handsLeft:4,discardsLeft:3});
     expect(noviceGuide(run.state,run.journal)?.step).toBe('pair');
     const stored=()=>expect(readCheckpoint(JSON.parse(run.exportJSON())).ok).toBe(true);
     const pair={runId:run.state.runId,commandId:`${run.state.runId}/command/4`,expectedSeq:3,action:{type:'PlayHand' as const,selectedIds:['hearts-5','clubs-5']}};
-    expect((await run.submit(pair)).ok).toBe(true);expect(run.state.lastTrace).toMatchObject({handType:'pair',finalScore:'90'});expect(run.state.stage?.heat).toBe('90');stored();
+    expect((await run.submit(pair)).ok).toBe(true);expect(run.state.lastTrace).toMatchObject({handType:'pair',finalScore:'40'});expect(run.state.stage?.heat).toBe('40');stored();
     const afterPair=run.exportJSON(),duplicate=await run.submit(pair);expect(duplicate.ok&&duplicate.duplicate).toBe(true);expect(run.exportJSON()).toBe(afterPair);
     const beforeBad=run.exportJSON(),bad=await run.dispatch({type:'DiscardHand',selectedIds:['missing']});expect(bad.ok).toBe(false);expect(run.exportJSON()).toBe(beforeBad);
     expect((await run.dispatch({type:'DiscardHand',selectedIds:['clubs-4','diamonds-4','spades-14','clubs-7','spades-11']})).ok).toBe(true);
     expect(run.state.stage?.discardsLeft).toBe(2);expect(run.state.handOrder).toContain('hearts-11');stored();
     expect((await run.dispatch({type:'PlayHand',selectedIds:['hearts-10','hearts-3','hearts-6','hearts-11','hearts-7']})).ok).toBe(true);
-    expect(run.state).toMatchObject({phase:'stage-cleared',gold:13});expect(run.state.lastTrace).toMatchObject({handType:'flush',finalScore:'704'});stored();
+    expect(run.state).toMatchObject({phase:'stage-cleared',gold:13});expect(run.state.lastTrace).toMatchObject({handType:'flush',finalScore:'284'});stored();
     expect((await run.dispatch({type:'OpenShop'})).ok).toBe(true);const offer=run.state.shop?.offers.find(o=>o.definitionId==='b02');
     expect(offer).toMatchObject({price:4,edition:'none',consumed:false});if(!offer)throw Error('missing teaching offer');
     const unchanged=run.exportJSON();expect(await resumeGuidedTutorialOpening(run)).toBe(false);expect(run.exportJSON()).toBe(unchanged);
@@ -584,7 +584,7 @@ describe('guided first-run creation and real transactions',()=>{
     expect((await run.dispatch({type:'PlayHand',selectedIds:['clubs-6','spades-6']})).ok).toBe(true);
     const events=run.state.lastTrace?.events.filter(e=>e.sourceInstanceId===instance?.instanceId&&e.operation==='add-multiplier');
     expect(events?.map(e=>[e.targetCardId,e.value])).toEqual([['clubs-6',{n:'1',d:'4'}],['spades-6',{n:'1',d:'4'}]]);
-    expect(run.state.lastTrace?.finalScore).toBe('117');expect(noviceGuide(run.state,run.journal)?.step).toBe('skill');stored();
+    expect(run.state.lastTrace?.finalScore).toBe('55');expect(noviceGuide(run.state,run.journal)?.step).toBe('skill');stored();
     let skillPair:string[]|undefined;
     for(let attempt=0;attempt<4&&!skillPair;attempt++){
       const groups=new Map<number,string[]>();

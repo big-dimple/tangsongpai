@@ -1,5 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {newRunIdentity} from '../src/game/RunLaunch';
+import {r2BalatroMathBase} from '../src/domain/r2GroupUpgrade';
 import {createRun} from '../src/domain/run';
 import {r2CreateJoker} from '../src/domain/r2Run';
 import {r2Price} from '../src/domain/r2Shop';
@@ -7,7 +8,7 @@ import {r2JokerDefinitionsFor} from '../src/domain/r2ContentProfiles';
 import {scoreR2Hand} from '../src/domain/scoreR2';
 import {stableHash} from '../src/domain/hash';
 import type {PlayingCard} from '../src/cards/types';
-const s=createRun({rulesVersion:'r2',runId:'sample',seed:'sample',characterId:'azao',openingRoute:'group',r2Identity:newRunIdentity('azao','group')});
+const s=createRun({rulesVersion:'r2',runId:'sample',seed:'sample',characterId:'azao',openingRoute:'group',r2Identity:r2BalatroMathBase(newRunIdentity('azao','group')) as {contentVersion:string;contentHash:string}});
 const hand:PlayingCard[]=[9,9,5,5,2,3,11,14].map((rank,i)=>({id:'c'+i,rank:rank as PlayingCard['rank'],suit:(['hearts','clubs','spades','diamonds'] as const)[i%4]}));
 describe('purchase value comparisons',()=>{
 it('compares the same hand and slots at ordinary and polychrome prices',()=>{

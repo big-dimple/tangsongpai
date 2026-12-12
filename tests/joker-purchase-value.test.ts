@@ -4,7 +4,7 @@ import {createRun,applyCommand,type R2RunState,type Action} from '../src/domain/
 import {r2CreateJoker} from '../src/domain/r2Run';
 import {r2Price} from '../src/domain/r2Shop';
 import {r2JokerDefinitionsFor} from '../src/domain/r2ContentProfiles';
-import {r2PurchaseValueBase,isR2DynamicEndless,isR2ErxiangGroup,isR2LaohuanFind,isR2TouyeScaling,isR2XiemuRevision} from '../src/domain/r2GroupUpgrade';
+import {r2BalatroMathBase,r2PurchaseValueBase,isR2DynamicEndless,isR2ErxiangGroup,isR2LaohuanFind,isR2TouyeScaling,isR2XiemuRevision} from '../src/domain/r2GroupUpgrade';
 import {R2_PURCHASE_VALUE_JOKERS,R2_TARGETED_VALUE_JOKERS} from '../src/content/r2RouteGrowthJokers';
 import {validateR2Content} from '../src/content/r2Schema';
 import {newRunIdentity,launchIdentity} from '../src/game/RunLaunch';
@@ -13,7 +13,7 @@ import {shopRecommendation} from '../src/game/ShopRecommendation';
 import {scoreR2Hand} from '../src/domain/scoreR2';
 import type {PlayingCard} from '../src/cards/types';
 const ids=['b03','b10','d10'] as const;
-function fresh(hero:typeof CHARACTER_IDS[number],old=false){const identity=newRunIdentity(hero,'group');return createRun({rulesVersion:'r2',runId:'purchase/'+hero+(old?'/old':''),seed:'purchase',characterId:hero,openingRoute:'group',r2Identity:(old?r2PurchaseValueBase(identity):identity) as {contentVersion:string;contentHash:string}});}
+function fresh(hero:typeof CHARACTER_IDS[number],old=false){const identity=r2BalatroMathBase(newRunIdentity(hero,'group')) as {contentVersion:string;contentHash:string};return createRun({rulesVersion:'r2',runId:'purchase/'+hero+(old?'/old':''),seed:'purchase',characterId:hero,openingRoute:'group',r2Identity:(old?r2PurchaseValueBase(identity):identity) as {contentVersion:string;contentHash:string}});}
 function send(s:R2RunState,action:Action){const r=applyCommand(s,{runId:s.runId,commandId:'purchase/'+s.commandSeq,expectedSeq:s.commandSeq,action});if(!r.ok)throw Error(r.code);return r.state;}
 const hand:PlayingCard[]=[9,9,5,5,2].map((rank,i)=>({id:'c'+i,rank:rank as PlayingCard['rank'],suit:(['hearts','clubs','spades','diamonds'] as const)[i%4]}));
 function score(s:R2RunState,ids:string[],edition:'none'|'polychrome'='none') {return scoreR2Hand({rulesVersion:'r2',runId:s.runId,rootId:'purchase/score',hand,selectedIds:hand.slice(0,4).map(c=>c.id),disabledIds:[],jokers:ids.map((id,i)=>r2CreateJoker(id,'j'+i,r2Price(id,i===0?edition:'none',s),i===0?edition:'none',s)),definitions:r2JokerDefinitionsFor(s),handLevels:{'two-pair':5},playIndex:1,handsBeforePlay:4,previousHandType:null,wager:false,rng:s.rng.rule,characterId:'neutral',routeGrowth:{clears:0,G:0,S:0,F:0}});}

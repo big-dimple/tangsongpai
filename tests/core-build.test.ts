@@ -37,7 +37,7 @@ const practice=(s:R2RunState,type=Object.keys(s.handLevels)[0] as typeof R2_HAND
 describe('core build paid growth and public chapter lock',()=>{
  it.each(CHARACTER_IDS)('%s launches its approved identity with all existing skill capabilities',hero=>{
   const s=start(hero);expect(r2HouseBase(s)).toMatchObject(hero==='amo'?{contentVersion:R2_AMO_KING_VERSION,contentHash:R2_AMO_KING_HASH}:hero==='xiemu'?{contentVersion:R2_XIEMU_FREQUENT_VERSION,contentHash:R2_XIEMU_FREQUENT_HASH}:hero==='erxiang'||hero==='laohuan'?{contentVersion:R2_HERO_FREQUENCY_VERSION,contentHash:R2_HERO_FREQUENCY_HASH}:{contentVersion:R2_S04_FINISH_VERSION,contentHash:R2_S04_FINISH_HASH});expect(isR2CoreBuild(s)).toBe(true);round(s);
-  expect(r2ChapterTargetPreview(s)).toEqual({policyVersion:'core-build-target-v1',chapter:1,targets:['400','600','800'],boss:s.boss});
+  expect(r2ChapterTargetPreview(s)).toEqual({policyVersion:'core-build-target-v1',chapter:1,targets:['300','450','600'],boss:s.boss});
   const ctx=r2ScoreContext(s,[],[]);expect(ctx.boundedClear).toBe(true);expect(ctx.activeMultTiming).toBe(['touye','xiemu','azao','laohuan'].includes(hero)?'after-route-growth':undefined);
  });
  it('uses exact fixed 27/20 growth, original difficulty and a single final ceiling',()=>{
@@ -47,7 +47,7 @@ describe('core build paid growth and public chapter lock',()=>{
    const multiplier=[1n,3n,2n][i],stageDen=i===1?2n:1n,difficulty=d===0?{n:1n,d:1n}:{n:6n,d:5n};
    const n=warm*multiplier*difficulty.n,q=den*stageDen*difficulty.d;expect(spec.targetHeat).toBe(((n+q-1n)/q).toString());
   }
-  expect([27,28,29].map(i=>getR2Stage(i,'endless',0,newRunIdentity('amo'))!.targetHeat)).toEqual(['43740','65610','87480']);
+  expect([27,28,29].map(i=>getR2Stage(i,'endless',0,newRunIdentity('amo'))!.targetHeat)).toEqual(['82013','123019','164025']);
   expect([27,28,29].map(i=>getR2Stage(i,'endless',0,{contentVersion:R2_S04_FINISH_VERSION,contentHash:R2_S04_FINISH_HASH})!.targetHeat)).toEqual(['37316','55974','74632']);
  });
  it('quotes the locked paid service and executes it immediately without inventory or RNG',()=>{
@@ -106,11 +106,11 @@ describe('core build paid growth and public chapter lock',()=>{
  it.each([
   ['group','pair',[9,9],'mantangcai'],['straight','straight',[8,9,10,11,12],'c04'],['flush','flush',[3,5,7,9,11],'c06'],
  ] as const)('%s has a real paid level choice and a distinct weak/grown construction slice',(_route,type,ranks,id)=>{
-  const s=start();s.handLevels[type]=1;const grown:Record<string,{n:string;d:string}>=id==='c04'?{heat:{n:'100',d:'1'}}:id==='c06'?{multiplier:{n:'6',d:'1'}}:{};
+  const s=start();s.handLevels[type]=1;const grown:Record<string,{n:string;d:string}>=id==='c04'?{heat:{n:'80',d:'1'}}:id==='c06'?{multiplier:{n:'6',d:'1'}}:{};
   s.jokers=[{...r2CreateJoker(id,id,4,undefined,s),growth:{...r2CreateJoker(id,id,4,undefined,s).growth,...grown}}];
   const hand=activeCards([...ranks],2,type==='flush'),score=(state:R2RunState,jokers=state.jokers)=>scoreR2Hand({...activeScoreInput(hand,jokers),definitions:r2JokerDefinitionsFor(state),handLevels:state.handLevels,...r2ScoreContext(state,hand,hand.map(c=>c.id))});
   const weak=score(s,[]),before=score(s),n=send(s,practice(s,type)),after=score(n);
-  expect(n.gold).toBe(1);expect(n.handLevels[type]).toBe(2);expect(BigInt(before.finalScore)).toBeGreaterThan(BigInt(weak.finalScore));expect(BigInt(after.finalScore)).toBeGreaterThan(BigInt(before.finalScore));expect(n.routeGrowth).toEqual(s.routeGrowth);round(n);
+  expect(n.gold).toBe(0);expect(n.handLevels[type]).toBe(2);expect(BigInt(before.finalScore)).toBeGreaterThan(BigInt(weak.finalScore));expect(BigInt(after.finalScore)).toBeGreaterThan(BigInt(before.finalScore));expect(n.routeGrowth).toEqual(s.routeGrowth);round(n);
  });
  it('historical S04 Amo assist and current Erxiang handoff keep their own qualifications',()=>{
   const main=['spades-9','hearts-9','clubs-13','diamonds-13'],side=['spades-12','hearts-12'];
@@ -118,7 +118,7 @@ describe('core build paid growth and public chapter lock',()=>{
   let amo=boundedArrange(send(send(historical,{type:'LeaveShop'}),{type:'EnterStage'}),[...main,...side]);expect(r2AssistAvailability(amo)).toEqual({available:true,remaining:1});
   expect(applyCommand(amo,command(amo,{type:'PlayAssistedHand',selectedIds:main.slice(0,2),assistIds:side}))).toMatchObject({ok:false,code:'assist-unqualified-main',state:amo});
   const assisted=send(amo,{type:'PlayAssistedHand',selectedIds:main,assistIds:side});expect(assisted.stage!.assistUsed).toBe(true);expect(assisted.lastTrace!.assist!.multiplier).toBe(2);round(assisted);
-  const pair=['spades-8','hearts-8'],er=boundedArrange(send(send(start('erxiang'),{type:'LeaveShop'}),{type:'EnterStage'}),pair),played=send(er,{type:'PlayHand',selectedIds:pair,erxiangTargetId:pair[0]});expect(played.stage!.erxiangHandoffUses).toBe(1);expect(played.stage!.erxiangHandoffUsed).toBe(false);expect(played.lastTrace!.erxiangHandoff!.points).toBe(8);round(played);
+  const pair=['spades-8','hearts-8'],er=boundedArrange(send(send(start('erxiang'),{type:'LeaveShop'}),{type:'EnterStage'}),pair),played=send(er,{type:'PlayHand',selectedIds:pair,erxiangTargetId:pair[0]});expect(played.stage!.erxiangHandoffUses).toBe(1);expect(played.stage!.erxiangHandoffUsed).toBe(false);expect(played.lastTrace!.erxiangHandoff!.points).toBe(4);round(played);
  });
  it('Laohuan keeps actual choices and Touye still requires new effective core',()=>{
   const s=send(send(start('laohuan'),{type:'LeaveShop'}),{type:'EnterStage'}),pending=send(s,{type:'DiscardHand',selectedIds:s.handOrder.slice(0,2),laohuanTrick:true});expect(pending.phase).toBe('pending-refill');round(pending);
@@ -127,7 +127,7 @@ describe('core build paid growth and public chapter lock',()=>{
  });
  it('Xiemu pays before balance hooks, while Azao charges only on qualified real hands',()=>{
   let x=start('xiemu');x.gold=20;x.jokers=[r2CreateJoker('e08','cash-source',8,undefined,x)];x=boundedArrange(send(send(x,{type:'LeaveShop'}),{type:'EnterStage'}),['hearts-8','spades-8','clubs-8','hearts-9','spades-9']);
-  const burnt=send(x,{type:'PlayHand',selectedIds:x.handOrder.slice(0,5),xiemuBurn:16});expect(burnt.lastTrace!.xiemuBurn).toMatchObject({cost:16,goldBefore:20,goldAfter:4,multiplier:4});expect(burnt.lastTrace!.events.some(e=>e.sourceDefinitionId==='e08')).toBe(false);expect(burnt.stage!.xiemuBurnUsed).toBe(true);round(burnt);
+  const burnt=send(x,{type:'PlayHand',selectedIds:x.handOrder.slice(0,5),xiemuBurn:20});expect(burnt.lastTrace!.xiemuBurn).toMatchObject({cost:20,goldBefore:20,goldAfter:0,multiplier:2.5});expect(burnt.lastTrace!.events.some(e=>e.sourceDefinitionId==='e08')).toBe(false);expect(burnt.stage!.xiemuBurnUsed).toBe(true);round(burnt);
   let a=boundedArrange(send(send(start('azao'),{type:'LeaveShop'}),{type:'EnterStage'}),['hearts-2','spades-2','clubs-3','diamonds-3']);a=send(a,{type:'PlayHand',selectedIds:['hearts-2','spades-2','clubs-3','diamonds-3']});expect(a.stage!.azaoCharge!.charge).toBe(1);round(a);
   a=boundedArrange(a,['hearts-4','spades-4']);const low=send(a,{type:'PlayHand',selectedIds:['hearts-4','spades-4']});expect(low.stage!.azaoCharge!.charge).toBe(0);round(low);
  });

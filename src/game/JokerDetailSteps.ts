@@ -16,7 +16,7 @@ export function jokerDetailSteps(definition:R2JokerDefinition,line:string,essent
  const limits=essential.split(/\n|；/).filter(Boolean);
  // These are immediate coefficient/growth ceilings, not an inferred scoring result.
  for(const operation of definition.hooks.flatMap(h=>h.operations)){
-  if(operation.kind==='add-coefficient'||operation.kind==='multiply-coefficient-once'){
+  if(operation.kind==='add-coefficient'||operation.kind==='multiply-coefficient-once'||operation.kind==='add-coefficient-once'){
    const cap='系数上限×'+fractionText(operation.cap);
    if(!limits.includes(cap))limits.push(cap);
   }

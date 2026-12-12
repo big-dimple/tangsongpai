@@ -1,8 +1,9 @@
 import {withBossSuitRescueIdentity} from './r2BossSuitRescueIdentity';
 import {withPokerEncounterIdentity} from './r2PokerEncounterIdentity';
-import {R2_ROUTE_GROWTH_JOKERS,R2_HOUSE_JOKERS,R2_VALUE_JOKERS,R2_TARGETED_VALUE_JOKERS,R2_PURCHASE_VALUE_JOKERS} from '../content/r2RouteGrowthJokers';
-import {R2_BOUNDED_TARGET_CONTRACT,R2_CORE_BUILD_TARGET_CONTRACT,R2_TIGHT_BALANCE_TARGETS} from './r2Chapter';
-import {R2_BOUNDED_ROUTE_RULE,R2_ROUTE_GROWTH_RULE,R2_TIGHT_ROUTE_RULE} from './r2RouteGrowth';
+import {R2_ROUTE_GROWTH_JOKERS,R2_HOUSE_JOKERS,R2_VALUE_JOKERS,R2_TARGETED_VALUE_JOKERS,R2_PURCHASE_VALUE_JOKERS,R2_BALATRO_JOKERS} from '../content/r2RouteGrowthJokers';
+import {R2_BOUNDED_TARGET_CONTRACT,R2_CORE_BUILD_TARGET_CONTRACT,R2_TIGHT_BALANCE_TARGETS,R2_BALATRO_TARGETS} from './r2Chapter';
+import {R2_BOUNDED_ROUTE_RULE,R2_ROUTE_GROWTH_RULE,R2_TIGHT_ROUTE_RULE,R2_BALATRO_ROUTE_RULE} from './r2RouteGrowth';
+import {R2_BALATRO_BASE_SCORES} from './r2BalatroBase';
 import {TOUYE_ACCEPTED} from './r2TouyeTargets';
 import {R2_COMBO_GROWTH_HASH,isR2ComboGrowth} from './r2ComboGrowth';
 import {R2_GROUP_UPGRADE_JOKERS} from '../content/r2GroupUpgradeJokers';
@@ -94,6 +95,7 @@ const POKER_HOUSE_PROFILES=RESCUE_HOUSE_PROFILES.map(p=>Object.freeze({...p,...w
 export function withLaohuanFindIdentity(base:{contentVersion:string;contentHash:string}) {return {contentVersion:base.contentVersion+'-laohuan-find-v1',contentHash:stableHash({inherits:base.contentHash,laohuanFind:'retained-batch-next-play-maximum-rank-2-3-4-late-v1'})};}
 export const R2_XIEMU_REVISION_TIERS=Object.freeze([{cost:2,multiplier:1.5},{cost:4,multiplier:2},{cost:6,multiplier:3},{cost:8,multiplier:4}] as const);
 export const R2_XIEMU_TIGHT_TIERS=Object.freeze([{cost:4,multiplier:1.5},{cost:8,multiplier:2},{cost:12,multiplier:3},{cost:16,multiplier:4}] as const);
+export const R2_XIEMU_BALATRO_TIERS=Object.freeze([{cost:5,multiplier:1.25},{cost:10,multiplier:1.5},{cost:15,multiplier:2},{cost:20,multiplier:2.5}] as const);
 export function withXiemuRevisionIdentity(base:{contentVersion:string;contentHash:string}) {return {contentVersion:base.contentVersion+'-xiemu-revision-v1',contentHash:stableHash({inherits:base.contentHash,tiers:R2_XIEMU_REVISION_TIERS,payment:'before-score',interest:'unchanged',uses:1})};}
 const XIEMU_REVISION_PROFILE=POKER_HOUSE_PROFILES.filter(p=>p.base.contentVersion===R2_XIEMU_FREQUENT_VERSION).map(p=>Object.freeze({...p,...withXiemuRevisionIdentity(p)}));
 export function withTouyeScalingIdentity(base:{contentVersion:string;contentHash:string}) {return {contentVersion:base.contentVersion+'-touye-scaling-v1',contentHash:stableHash({inherits:base.contentHash,success:'1-new-2-2-new-3-3plus-new-4',failure:'0.85',ordinary:'1.15',proof:'existing-new-core'})};}
@@ -121,15 +123,23 @@ const VOICE_CHOICE_PROFILES=PURCHASE_VALUE_PROFILES.map(p=>Object.freeze({...p,c
 const BOSS_RELIEF_PROFILES=VOICE_CHOICE_PROFILES.map(p=>Object.freeze({...p,contentVersion:p.contentVersion+'-boss-relief-v1',contentHash:stableHash({inherits:p.contentHash,policy:'dynamic-endless-v2-b06-b15-b16-50pct-static-floor'}),reliefBase:Object.freeze({contentVersion:p.contentVersion,contentHash:p.contentHash})}));
 const RESTOCK_PROFILES=BOSS_RELIEF_PROFILES.map(p=>Object.freeze({...p,contentVersion:p.contentVersion+'-restock-v1',contentHash:stableHash({inherits:p.contentHash,starter:'first-standard-shop-ordinary-selected-route-at-most-initial-purse',reroll:'paid-standard-new-definitions-first-affordable-ordinary-at-real-price-v1'}),restockBase:Object.freeze({contentVersion:p.contentVersion,contentHash:p.contentHash})}));
 const TIGHT_BALANCE_PROFILES=RESTOCK_PROFILES.map(p=>Object.freeze({...p,contentVersion:p.contentVersion+'-tight-balance-v1',contentHash:stableHash({inherits:p.contentHash,targets:R2_TIGHT_BALANCE_TARGETS,route:R2_TIGHT_ROUTE_RULE,xiemuTiers:R2_XIEMU_TIGHT_TIERS,economy:{initGold:[5,5,4,4],clearD0:[3,4,5],clearHigh:[0,4,5],reroll:[4,4,4,5],basicTool:3,practiceStep:2,programGold:3}}),tightBase:Object.freeze({contentVersion:p.contentVersion,contentHash:p.contentHash})}));
-const RELIEF_FAMILY=Object.freeze([...BOSS_RELIEF_PROFILES,...RESTOCK_PROFILES,...TIGHT_BALANCE_PROFILES]);
-export const isR2TightBalance=(s:{contentVersion?:unknown;contentHash?:unknown})=>TIGHT_BALANCE_PROFILES.some(p=>p.contentVersion===s.contentVersion&&p.contentHash===s.contentHash);
-export const r2TightBalanceBase=(s:{contentVersion?:unknown;contentHash?:unknown})=>TIGHT_BALANCE_PROFILES.find(p=>p.contentVersion===s.contentVersion&&p.contentHash===s.contentHash)?.tightBase??s;
+const BALATRO_MATH_PROFILES=TIGHT_BALANCE_PROFILES.map(p=>Object.freeze({...p,contentVersion:p.contentVersion+'-balatro-math-v1',contentHash:stableHash({inherits:p.contentHash,hands:R2_BALATRO_BASE_SCORES,targets:R2_BALATRO_TARGETS,route:R2_BALATRO_ROUTE_RULE,jokers:R2_BALATRO_JOKERS,xiemuTiers:R2_XIEMU_BALATRO_TIERS,heroes:{amo:2,touye:['1.05','1.5','2','2.5'],laohuan:[1.5,2,2.5],azao:['1.25','1.75','2.25'],erxiang:'single-half-ceil-depth0'},practice:{basePrice:5,stepPrice:3,levelsPerStep:1}}),balatroBase:Object.freeze({contentVersion:p.contentVersion,contentHash:p.contentHash})}));
+const RELIEF_FAMILY=Object.freeze([...BOSS_RELIEF_PROFILES,...RESTOCK_PROFILES,...TIGHT_BALANCE_PROFILES,...BALATRO_MATH_PROFILES]);
+export const isR2BalatroMath=(s:{contentVersion?:unknown;contentHash?:unknown})=>BALATRO_MATH_PROFILES.some(p=>p.contentVersion===s.contentVersion&&p.contentHash===s.contentHash);
+export const r2BalatroMathBase=(s:{contentVersion?:unknown;contentHash?:unknown})=>BALATRO_MATH_PROFILES.find(p=>p.contentVersion===s.contentVersion&&p.contentHash===s.contentHash)?.balatroBase??s;
+export function withBalatroMathIdentity(base:{contentVersion:string;contentHash:string}){
+ const profile=BALATRO_MATH_PROFILES.find(p=>p.balatroBase.contentVersion===base.contentVersion&&p.balatroBase.contentHash===base.contentHash);
+ if(!profile)throw Error('unsupported-balatro-math-base');
+ return {contentVersion:profile.contentVersion,contentHash:profile.contentHash};
+}
+export const isR2TightBalance=(s:{contentVersion?:unknown;contentHash?:unknown})=>[...TIGHT_BALANCE_PROFILES,...BALATRO_MATH_PROFILES].some(p=>p.contentVersion===s.contentVersion&&p.contentHash===s.contentHash);
+export const r2TightBalanceBase=(s:{contentVersion?:unknown;contentHash?:unknown})=>[...TIGHT_BALANCE_PROFILES,...BALATRO_MATH_PROFILES].find(p=>p.contentVersion===s.contentVersion&&p.contentHash===s.contentHash)?.tightBase??s;
 export function withTightBalanceIdentity(base:{contentVersion:string;contentHash:string}){
  const profile=TIGHT_BALANCE_PROFILES.find(p=>p.tightBase.contentVersion===base.contentVersion&&p.tightBase.contentHash===base.contentHash);
  if(!profile)throw Error('unsupported-tight-balance-base');
  return {contentVersion:profile.contentVersion,contentHash:profile.contentHash};
 }
-export const isR2FreshRestock=(s:{contentVersion?:unknown;contentHash?:unknown})=>[...RESTOCK_PROFILES,...TIGHT_BALANCE_PROFILES].some(p=>p.contentVersion===s.contentVersion&&p.contentHash===s.contentHash);
+export const isR2FreshRestock=(s:{contentVersion?:unknown;contentHash?:unknown})=>[...RESTOCK_PROFILES,...TIGHT_BALANCE_PROFILES,...BALATRO_MATH_PROFILES].some(p=>p.contentVersion===s.contentVersion&&p.contentHash===s.contentHash);
 export function withFreshRestockIdentity(base:{contentVersion:string;contentHash:string}){
  const profile=RESTOCK_PROFILES.find(p=>p.restockBase.contentVersion===base.contentVersion&&p.restockBase.contentHash===base.contentHash);
  if(!profile)throw Error('unsupported-restock-base');

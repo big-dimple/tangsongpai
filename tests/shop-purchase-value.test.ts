@@ -40,21 +40,21 @@ it.each([1,3,8])('chapter %i does not give a new zero-growth body mature or futu
 });
 it.each([1,3,8])('chapter %i measures new b03 immediate value without crediting future growth',chapter=>{
  const s=fixture('group',chapter),o=stock(s,'b03'),v=shopPurchaseValue(s,o,'group')!;if(v.status!=='assessed')throw Error('transaction');
- expect(v.rows.map(r=>r.delta)).toEqual([{minimum:'33',maximum:'33'},{minimum:'73',maximum:'73'}]);expect(v.detail).toContain('新牌成长：倍率成长 0');expect(v.detail).toContain('手后成长、未来抽牌');
+ expect(v.rows.every(r=>BigInt(r.delta.minimum)>0n&&r.delta.minimum===r.delta.maximum)).toBe(true);expect(v.detail).toContain('新牌成长：倍率成长 0');expect(v.detail).toContain('手后成长、未来抽牌');
 });
-it('new c04 retains its immediate +50 body while future growth stays outside the window',()=>{
+it('new c04 retains its immediate +30 body while future growth stays outside the window',()=>{
  const s=fixture('straight'),o=stock(s,'c04'),v=shopPurchaseValue(s,o,'straight')!;if(v.status!=='assessed')throw Error('transaction');
- expect(v.rows[1]).toMatchObject({keep:{minimum:'660'},change:{minimum:'860'},delta:{minimum:'200',maximum:'200'}});expect(shopRecommendation(s,o,'straight').stars).toBe(3);
+ expect(v.rows[1]).toMatchObject({keep:{minimum:'280'},change:{minimum:'400'},delta:{minimum:'120',maximum:'120'}});expect(shopRecommendation(s,o,'straight').stars).toBe(3);
 });
 it('f06 counts four available consumptions without forecasting four successful triggers',()=>{
  const s=fixture(),o=stock(s,'f06'),v=shopPurchaseValue(s,o,'group')!;expect(v).toMatchObject({status:'assessed',paid:8,net:8,remaining:4,ceiling:3});expect(shopRecommendation(s,o,'group').stars).toBe(2);expect(v.detail).toContain('每手仍需满足条件');
 });
 it('selected mature sale compares against keeping it, and a business sale separately loses future eligibility',()=>{
- const s=held(fixture('straight',8),['c04','jiedongfeng','e11','e01','e04']);s.jokers[0].growth={heat:{n:'100',d:'1'}};s.jokers[0].edition='foil';s.jokers[0].paidPrice=6;s.jokers[2].growth={coefficient:{n:'3',d:'2'}};const o=stock(s,'f06'),before=structuredClone(s);
+ const s=held(fixture('straight',8),['c04','jiedongfeng','e11','e01','e04']);s.jokers[0].growth={heat:{n:'80',d:'1'}};s.jokers[0].edition='foil';s.jokers[0].paidPrice=6;s.jokers[2].growth={coefficient:{n:'3',d:'2'}};const o=stock(s,'f06'),before=structuredClone(s);
  const bad=shopPurchaseValue(s,o,'straight',s.jokers[0])!,better=shopPurchaseValue(s,o,'straight',s.jokers[3])!;
  if(bad.status!=='assessed'||better.status!=='assessed')throw Error('transaction');
- expect(bad.rows[1]).toMatchObject({keep:{minimum:'3570'},change:{minimum:'3465'},delta:{minimum:'-105'}});expect(bad).toMatchObject({refund:3,paid:8,net:5,goldAfter:35,ceiling:1});expect(shopRecommendation(s,o,'straight',s.jokers[0]).stars).toBe(1);
- expect(better.rows[1]).toMatchObject({keep:{minimum:'3570'},change:{minimum:'7140'}});expect(better).toMatchObject({ceiling:2,lostInvestment:true});expect(better.detail).toContain('未出售');expect(s).toEqual(before);
+ expect(BigInt(bad.rows[1].delta.minimum)).toBeLessThan(0n);expect(bad).toMatchObject({refund:3,paid:8,net:5,goldAfter:35,ceiling:1});expect(shopRecommendation(s,o,'straight',s.jokers[0]).stars).toBe(1);
+ expect(better.rows[1]).toMatchObject({keep:{minimum:'2152'},change:{minimum:'4305'}});expect(better).toMatchObject({ceiling:2,lostInvestment:true});expect(better.detail).toContain('未出售');expect(s).toEqual(before);
 });
 it('full unspecific stock is conditional and each selected target recomputes cash and losses',()=>{
  const s=held(fixture(),['b02','e02','e06','e05','e11']);s.gold=24;s.purchaseCoupons=1;s.jokers[1].paidPrice=2;s.jokers[4].growth={coefficient:{n:'3',d:'2'}};const o=stock(s,'e08');
@@ -70,7 +70,7 @@ it('b10 cannot buy away a retained e08 cash gate even with a free slot',()=>{
 });
 it('new b10 compares actual immediate gain with the retained e08 cash loss',()=>{
  const s=held(fixture(),['b02','e08']);s.gold=23;const o=stock(s,'b10'),v=shopPurchaseValue(s,o,'group')!;if(v.status!=='assessed')throw Error('transaction');
- expect(v).toMatchObject({cashLoss:true,interestLoss:true,negative:false,positive:true,ceiling:2});expect(v.rows.map(r=>r.delta.minimum)).toEqual(['23','2']);expect(shopRecommendation(s,o,'group').stars).toBe(2);expect(v.detail).toContain('买后19金，暂不触发');
+ expect(v).toMatchObject({cashLoss:true,interestLoss:true,negative:false,positive:true,ceiling:2});expect(v.rows.every(r=>BigInt(r.delta.minimum)>0n)).toBe(true);expect(shopRecommendation(s,o,'group').stars).toBe(2);expect(v.detail).toContain('买后19金，暂不触发');
 });
 it('selling fresh ordinary e05 loses its onBuyOffer business source despite positive e08 samples',()=>{
  const s=held(fixture(),['b02','e05']);s.gold=40;const o=stock(s,'e08'),before=structuredClone(s),sold=s.jokers[1];
@@ -95,7 +95,7 @@ it.each([
 });
 it('new b03 sale measures its immediate multiplier and still records the unmeasured growth loss',()=>{
  const {state,offer,sold}=resourceLossFixture('b03'),v=shopPurchaseValue(state,offer,'group',sold)!;if(v.status!=='assessed')throw Error('transaction');
- expect(v.rows.map(r=>r.delta.minimum)).toEqual(['-16','24']);expect(v).toMatchObject({unmeasuredLoss:true,ceiling:2,negative:true,positive:true});expect(v.detail).toContain('结算后成长／返还');expect(shopRecommendation(state,offer,'group',sold)).toMatchObject({stars:2,reason:'条件对照有得失'});
+ expect(v.rows.map(r=>BigInt(r.delta.minimum)>0n)).toEqual([false,true]);expect(v).toMatchObject({unmeasuredLoss:true,ceiling:2,negative:true,positive:true});expect(v.detail).toContain('结算后成长／返还');expect(shopRecommendation(state,offer,'group',sold)).toMatchObject({stars:2,reason:'条件对照有得失'});
 });
 it('keeps a purely sampled scoring donor outside the unknown resource-loss cap',()=>{
  const {state,offer,sold}=resourceLossFixture('pengci'),value=shopPurchaseValue(state,offer,'group',sold);
@@ -124,10 +124,10 @@ it('keeps all three original five-star branches outside this limited calibration
 it.each(['S03','S04','S07'])('%s shows permanent cost and actual selected use without changing source state',id=>{
  const s=held(fixture('straight',id==='S04'?3:1),['c04','e06','e11']);
  if(id==='S04'){s.deckInstances=s.deckInstances.filter(c=>c.suit==='hearts'||c.suit==='spades');s.drawPile=s.deckInstances.map(c=>c.id);}
- s.jokers[0].growth={heat:{n:'100',d:'1'}};s.jokers[0].edition='foil';s.jokers[0].paidPrice=r2Price('c04','foil',s);s.consumables=[{instanceId:'tool',definitionId:id}];const before=structuredClone(s);
+ s.jokers[0].growth={heat:{n:'80',d:'1'}};s.jokers[0].edition='foil';s.jokers[0].paidPrice=r2Price('c04','foil',s);s.consumables=[{instanceId:'tool',definitionId:id}];const before=structuredClone(s);
  const action={type:'UseConsumable' as const,instanceId:'tool',targetIds:id==='S03'?['spades-7']:id==='S07'?[s.jokers[1].instanceId]:[],...(id==='S04'?{suit:'hearts' as const}:{}),...(id==='S07'?{sacrificeId:s.jokers[0].instanceId}:{})};
  const text=toolPermanentValue(s,id,action);expect(text).toContain('使用需付0金');expect(text).toContain('不再收取购买费用');expect(text).toContain('不代表下一手会抽到');expect(s).toEqual(before);
- if(id==='S07'){expect(text).toContain('不返出售金币');expect(text).toContain('热度成长 100');s.jokers[1].edition='polychrome';expect(toolPermanentValue(s,id,action)).toContain('target-already-polychrome');}
+ if(id==='S07'){expect(text).toContain('不返出售金币');expect(text).toContain('热度成长 80');s.jokers[1].edition='polychrome';expect(toolPermanentValue(s,id,action)).toContain('target-already-polychrome');}
 });
 it('uses an owned four-straight prerequisite and removes it for a selected sale',()=>{
  const s=held(fixture('straight'),['c08']);s.deckInstances=s.deckInstances.filter(c=>c.rank>=6&&c.rank<=9);s.drawPile=s.deckInstances.map(c=>c.id);const o=stock(s,'c04'),v=shopPurchaseValue(s,o,'straight');

@@ -49,7 +49,7 @@ it.each(['hidden','blur','shutdown','destroy'])('%s removes the saved blue charg
  if(end==='hidden'){Object.defineProperty(document,'hidden',{value:true});listeners.get('visibilitychange')!();}else if(end==='blur')listeners.get('blur')!();else if(end==='shutdown')f.scene.events.emit('shutdown');else container.destroy();
  expect(ink.active).toBe(false);expect(listeners.size).toBe(0);if(end!=='destroy'){expect(container.active).toBe(true);expect(container.scaleX).toBe(1);expect(container.alpha).toBe(1);}job.step(0);abort.abort();f.root.destroy();
 });
-it.each(['3','4'])('the prepared exact faces persist through saved factor %s and hand off without a second overlay or early source destruction',async factor=>{
+it.each(['2','4'])('the prepared exact faces persist through saved factor %s and hand off without a second overlay or early source destruction',async factor=>{
  const r=await currentHeroReceipt('amo'),f=nativeHeroRuntime();let trace=r.trace;
  if(factor==='4'){
   let state=createRun({seed:'sushi-blue-legacy',runId:'sushi-blue/legacy',characterId:'amo',rulesVersion:'r2',openingRoute:'group',r2Identity:{contentVersion:R2_AMO_EXILE_VERSION,contentHash:R2_AMO_EXILE_HASH},modeConfig:{mode:'standard',difficulty:0,challengeId:null,programsEnabled:false}});
@@ -58,7 +58,7 @@ it.each(['3','4'])('the prepared exact faces persist through saved factor %s and
  }
  const eventId=trace.events.find(e=>e.reasonKey==='amo.exile')!.eventId;expect(trace.events.find(e=>e.eventId===eventId)!.value).toEqual({n:factor,d:'1'});
  const cards=new Map(trace.cards.map((c,i)=>[c.id,{id:c.id,rank:c.rank,container:f.card(c.id,{x:80+i*90,y:400,width:72,height:100}),width:72,height:100}])),layer=new SushiDiscardCardPresentation(f.scene,()=>f.root,id=>cards.get(id),()=>false),abort=new AbortController(),context={generation:1,signal:abort.signal};
- layer.prepareKings(trace.amoExile!.discardedIds,3);layer.step(0,true);const holders=f.root.list.filter(o=>o.name.startsWith('hero/sushi-discard/'));expect(holders).toHaveLength(2);
+ layer.prepareKings(trace.amoExile!.discardedIds,2);layer.step(0,true);const holders=f.root.list.filter(o=>o.name.startsWith('hero/sushi-discard/'));expect(holders).toHaveLength(2);
  expect(layer.bindSaved(trace,context)).toBe(true);layer.step(50,true);expect(f.root.list.filter(o=>o.name.startsWith('hero/sushi-discard/'))).toEqual(holders);expect(holders.flatMap((o:any)=>o.list).filter((o:any)=>o.name==='hero/sushi-king-badge').map((o:any)=>o.text)).toEqual(['本次得分 ×'+factor]);expect(f.root.list.some(o=>o.name==='hero/live-smoke')).toBe(false);
  const charge=bindSushiKingCharge(f.scene,trace,eventId,[...cards.values()],{context,beat:{windup:240,flight:180,impact:300,rest:80,strength:'multiply'}})!;
  expect(holders.every(o=>!o.active)).toBe(true);for(const id of charge.ids){expect(cards.get(id)!.container.active).toBe(true);expect(cards.get(id)!.container.alpha).toBe(1);}abort.abort();expect([...cards.values()].every(c=>c.container.active)).toBe(true);layer.clear();f.root.destroy();

@@ -1,4 +1,4 @@
-import {r2HouseProfile,isR2BoundedClear,isR2CoreBuild,isR2FreshRestock,isR2TightBalance,R2_ROUTE_STARTERS,type R2OpeningRoute} from './r2GroupUpgrade';
+import {r2HouseProfile,isR2BoundedClear,isR2CoreBuild,isR2FreshRestock,isR2TightBalance,isR2BalatroMath,R2_ROUTE_STARTERS,type R2OpeningRoute} from './r2GroupUpgrade';
 import {isR2VoiceChoice,isR2ToolSupply,isR2BasicChoice,isR2SuitChoice,r2BasicChoiceIds,R2_BASIC_TOOL_IDS} from './r2GroupUpgrade';
 import {r2JokerDefinitionsForContext,type R2ContentIdentity} from './r2ContentProfiles';
 import {R2_JOKERS,readR2Modifiers,supportsR2Joker,type R2JokerDefinition,type R2JokerInstance} from '../content/r2Schema';
@@ -97,7 +97,7 @@ export function paidRestockOffers(state:R2RunState,rng:SeededRng,pool:readonly R
 export function r2ToolAcquisitionPool(state:R2RunState):R2ToolDefinition[] {
   const live=state.deckInstances.filter(card=>!state.destroyedIds.includes(card.id)),limits=R2_TOOL_CATALOG.limits;
   const floor=state.longTermItems.includes('U08')?limits.minimalDeckFloor:limits.deckDeletionFloor;
-  const config=r2RunModeConfig(state),discovered=Object.values(state.handLevels),nextStage=!!r2StageSpec(state.stageIndex,state.tourMode,state.difficulty,isR2BoundedClear(state),isR2CoreBuild(state),isR2TightBalance(state));
+  const config=r2RunModeConfig(state),discovered=Object.values(state.handLevels),nextStage=!!r2StageSpec(state.stageIndex,state.tourMode,state.difficulty,isR2BoundedClear(state),isR2CoreBuild(state),isR2TightBalance(state),isR2BalatroMath(state));
   return R2_TOOLS.filter(tool=>{
     if(!r2ToolAllowed(state,tool.id)||!tool.shopWeight)return false;
     const op=tool.operation;

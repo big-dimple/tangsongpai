@@ -21,6 +21,7 @@ export const R2_ROUTE_GROWTH_RULE=Object.freeze({
 });
 export const R2_BOUNDED_ROUTE_RULE=Object.freeze({...R2_ROUTE_GROWTH_RULE,cap:{n:'4',d:'1'},capScope:'max-once-among-actual-hand-families-tie-G-S-F'});
 export const R2_TIGHT_ROUTE_RULE=Object.freeze({...R2_BOUNDED_ROUTE_RULE,rates:Object.freeze({G:{n:'6',d:'5'},S:{n:'6',d:'5'},F:{n:'6',d:'5'}}),cap:Object.freeze({n:'5',d:'2'})});
+export const R2_BALATRO_ROUTE_RULE=Object.freeze({...R2_TIGHT_ROUTE_RULE,rates:Object.freeze({G:{n:'1',d:'1'},S:{n:'1',d:'1'},F:{n:'1',d:'1'}}),cap:Object.freeze({n:'1',d:'1'})});
 export interface R2RouteProgress {clears:number;G:number;S:number;F:number}
 export interface R2RouteSettlement {stageIndex:number;families:R2RouteFamily[]}
 export interface R2RouteHistory extends R2RouteProgress {settlements:R2RouteSettlement[]}
@@ -63,18 +64,19 @@ const tightFactors:readonly Rational[]=(()=>{
   while(values.at(-1)!.compare(tightCap)<0){const next=values.at(-1)!.multiply(tightRate);values.push(next.compare(tightCap)>=0?tightCap:next);}
   return Object.freeze(values);
 })();
-export function r2RouteFactor(family:R2RouteFamily,clears:number,boundedClear=false,tightBalance=false):Rational {
+export function r2RouteFactor(family:R2RouteFamily,clears:number,boundedClear=false,tightBalance=false,balatroMath=false):Rational {
   if(!R2_ROUTE_FAMILIES.includes(family)||!natural(clears))throw Error('invalid-route-growth-count');
+  if(balatroMath)return new Rational(1n);
   const values=tightBalance?tightFactors:factors[family],exponent=Math.max(clears-R2_ROUTE_GROWTH_RULE.graceClears,0);
   const value=values[Math.min(exponent,values.length-1)];
   if(tightBalance)return value;
   return boundedClear&&value.compare(new Rational(4n))>0?new Rational(4n):value;
 }
-export function r2RouteGrowthTrace(before:R2RouteProgress,type:R2HandType,boundedClear=false,tightBalance=false):R2RouteGrowthTrace {
+export function r2RouteGrowthTrace(before:R2RouteProgress,type:R2HandType,boundedClear=false,tightBalance=false,balatroMath=false):R2RouteGrowthTrace {
   if(!validR2RouteProgress(before))throw Error('invalid-route-growth-snapshot');
   let families=r2RouteFamilies(type);
-  if((boundedClear||tightBalance)&&families.length)families=[families.reduce((best,f)=>r2RouteFactor(f,before[f],true,tightBalance).compare(r2RouteFactor(best,before[best],true,tightBalance))>0?f:best)];
-  return {before:structuredClone(before),factors:Object.fromEntries(families.map(f=>[f,r2RouteFactor(f,before[f],boundedClear,tightBalance).toJSON()]))};
+  if((boundedClear||tightBalance||balatroMath)&&families.length)families=[families.reduce((best,f)=>r2RouteFactor(f,before[f],true,tightBalance,balatroMath).compare(r2RouteFactor(best,before[best],true,tightBalance,balatroMath))>0?f:best)];
+  return {before:structuredClone(before),factors:Object.fromEntries(families.map(f=>[f,r2RouteFactor(f,before[f],boundedClear,tightBalance,balatroMath).toJSON()]))};
 }
 export function recordR2RouteHand(stage:R2RouteStage,type:R2HandType,source:R2RouteHandSource):void {
   if(evaluateR2Hand(source.cards,source.rules).type!==type)throw Error('invalid-route-main-source');
