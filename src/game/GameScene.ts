@@ -6,6 +6,8 @@ import {pcHeroKey,PC_HERO_COMPOSITION} from './PcHeroArt';
 import {beginPaperTransition} from './PaperTransition';
 import {previewR2Hand,type ScorePreview} from '../domain/scoreR2';
 import {HandDraftPanel,handForecastCopy} from './HandDraftPanel';
+import {draftMarks,trackDraft,EMPTY_DRAFT_TRAIL,type DraftTrail} from './DraftBuild';
+import {paintJokerDraftMark} from './JokerDraftMark';
 import {usesBossSuitRescue,bossSuitRescueQualified,bossSuitRescueActive,bossSuitDisabledCards} from '../domain/r2BossSuitRescue';
 import {bossSuitRescueLabel,showBossSuitRescue} from './BossSuitRescue';
 import {playHeroSkillStage} from './HeroSkillStage';
@@ -282,6 +284,8 @@ export class GameScene extends Phaser.Scene {
   private draftPanel?:HandDraftPanel;
   private noviceKeeps?:readonly string[];
   private draftEstimate?:{run:RunState;key:string;estimate?:ScorePreview;plain?:ScorePreview;unavailable?:string};
+  private draftTrail:DraftTrail=EMPTY_DRAFT_TRAIL;
+  private recallEstimate?:{run:RunState;ids:readonly string[];preview?:ScorePreview};
   private readonly candidates=new R2HandCandidateCache();
   private readonly aiCandidates=new AiHandCandidateCache();
   private aiCursor?:AiHandCursor;
@@ -1093,7 +1097,7 @@ export class GameScene extends Phaser.Scene {
     this.scoreMult=v.text(0,0,'—',26,'#f26c5a').setOrigin(.5,0).setName('score/multiplier');
     this.scoreTotal=v.text(0,0,'—',44,'#ffe8a8').setOrigin(.5,0).setName('score/total');
     this.breakdownText=v.text(0,0,'',14,AC.mist).setVisible(false);
-    this.draftPanel=new HandDraftPanel(v,s,!!this.bossSuitRescueButton,()=>this.clearHandDraft());
+    this.draftPanel=new HandDraftPanel(v,s,!!this.bossSuitRescueButton,()=>this.clearHandDraft(),()=>this.recallDraft());
     this.fitScoreReadouts();
     const p=playedFootprint(toolInventoryPlayedArea(l),portrait);
     v.rect(p,T.paperLight).setFillStyle(0,0).setStrokeStyle().setName('table/played-workplane');
@@ -1653,7 +1657,9 @@ export class GameScene extends Phaser.Scene {
     });
     this.orderSelectedCards();
     this.handPrompt?.setVisible(!this.playing&&!this.presentation&&!this.pendingRefill&&!this.pendingTouye&&this.run.phase==='await-input'&&this.selectedIds.size===0);
-    if(!this.presentation){this.refreshJokerLabels(preview);this.previewSelection(preview);this.renderSelectedCards(preview);}
+    if(this.presentation)this.holdIdleJokers();else{
+      if(!this.playing&&!this.pendingRefill)this.draftTrail=trackDraft(this.draftTrail,[...this.selectedIds]);
+      this.refreshJokerLabels(preview);this.previewSelection(preview);this.renderSelectedCards(preview);}
     this.updateControls();
     this.syncHeroTargetAttachment();
   }
@@ -2354,6 +2360,34 @@ export class GameScene extends Phaser.Scene {
     this.laohuanFindRank=null;this.erxiangTargetId=null;this.azaoRelease=false;this.xiemuBurn=0;this.amoExile=false;
     this.statusMessage='已撤选';this.audio.deselect();this.refreshSelection();return true;
   }
+  /** Only the player's own previous idea is offered, scored by the same public preview without optional skills. */
+  private recallable():{ids:readonly string[];name:string;preview:ScorePreview}|undefined {
+    const ids=this.draftTrail.compared;
+    if(!ids||noviceGuideEnrolled(this.run)&&this.run.stageIndex<=1||ids.length===this.selectedIds.size&&ids.every(id=>this.selectedIds.has(id))||ids.some(id=>!this.run.handOrder.includes(id)))return;
+    if(this.recallEstimate?.run!==this.run||this.recallEstimate.ids!==ids){
+      this.recallEstimate={run:this.run,ids};
+      const input=this.aiInput(),score=aiScoreContext(input.score,{laohuanFindRank:null,amoExile:false,erxiangTargetId:null,azaoRelease:false,xiemuBurn:0,assistIds:[]});
+      try{this.recallEstimate.preview=previewR2Hand(aiHandScoreInput({...input,score},ids));}catch{/* An unavailable preview simply offers no comparison. */}
+    }
+    const preview=this.recallEstimate.preview;return preview&&{ids,name:HAND_LABELS[preview.handType],preview};
+  }
+  private recallDraft():void {
+    const draft=this.recallable();if(!this.ready||this.presentation||this.refillHidden||!draft)return;
+    this.applyHandSelection({phase:'committed',pointerId:-1,mode:'select',selectedIds:this.hand.filter(c=>draft.ids.includes(c.id)).map(c=>c.id),visitedIds:[...draft.ids],limitReached:false});
+  }
+  private markDraftJokers(estimate?:ScorePreview):void {
+    const marks=estimate&&draftMarks(estimate);
+    for(const [id,view] of this.jokerViews)paintJokerDraftMark(this,view,marks&&(marks.get(id)??(['unmet','limited'].includes(view.getData('selectionReadiness'))?'idle':undefined)),!this.reducedMotion);
+  }
+  /** Scoring starts from the same idle cards; each scoring card earns its mark when its saved event lands. */
+  private holdIdleJokers():void {
+    for(const view of this.jokerViews.values())if(view.getData('draftMarkKey')!=='"idle"')paintJokerDraftMark(this,view,undefined,false);
+  }
+  private landJokerMark(event:ScoreEvent):void {
+    const events=this.presentation?.score.events,view=event.sourceType==='joker'?this.jokerViews.get(event.sourceInstanceId):undefined;if(!events||!view)return;
+    const mark=draftMarks({breakdown:{events:events.slice(0,events.findIndex(e=>e.eventId===event.eventId)+1)},randomEffects:[]}).get(event.sourceInstanceId);
+    if(mark)paintJokerDraftMark(this,view,mark,false);
+  }
   private toggleCard(id:string):void {
     if(!this.ready||this.refillHidden)return;
     const selected=new Set(this.selectedIds),removing=selected.delete(id);
@@ -2464,7 +2498,7 @@ export class GameScene extends Phaser.Scene {
     const challenge=opponentChallenge(this.run,preview?.type);
     this.resultText.setVisible(true).setData('opponentSelection',challenge);
     if(this.noviceKeeps?.length&&this.noviceKeeps.every(id=>this.run.handOrder.includes(id))&&this.draftPanel){
-      this.draftPanel.showExchange(this.resultText,this.noviceKeeps.length,this.selectedIds.size,
+      this.markDraftJokers();this.draftPanel.showExchange(this.resultText,this.noviceKeeps.length,this.selectedIds.size,
         this.noviceKeeps.filter(id=>this.selectedIds.has(id)).length,this.ready,idlePlayedArea(l).y);
       return;
     }
@@ -2489,9 +2523,11 @@ export class GameScene extends Phaser.Scene {
       const title=challenge?.selection??HAND_LABELS[preview.type];
       const prefix=bossSuitRescueActive(this.run.stage)?'解封本手预计 ':plain?'预计转后 ':'预计 ';
       const amount=copy?prefix+copy.range+'分'+(plain?' · 不转 '+handForecastCopy(plain,this.heat,this.stage.targetHeat).range:''):unavailable!;
-      this.draftPanel.show(this.resultText,{name:title,roles,amount,forecast:copy,landingTop:idlePlayedArea(l).y,ready:this.ready,rescueLabel:this.bossSuitRescuePreview});
+      this.draftPanel.show(this.resultText,{name:title,roles,amount,forecast:copy,landingTop:idlePlayedArea(l).y,ready:this.ready,rescueLabel:this.bossSuitRescuePreview,recall:this.recallable()});
+      this.markDraftJokers(estimate);
       return;
     }
+    this.markDraftJokers();
     const remaining=BigInt(this.stage.targetHeat)-BigInt(this.heat),hands=BigInt(Math.max(1,this.handsLeft));
     const pace=remaining>0n?(remaining+hands-1n)/hands:0n;
     this.resultText.setText(challenge?'回音墙 · 目标 '+heatText(challenge.target):this.handsLeft===1?'最后一手 · 还需 '+heatText(String(pace))+' 分':'每手约需 '+heatText(String(pace))+' 分');
@@ -2930,7 +2966,7 @@ export class GameScene extends Phaser.Scene {
     kingCharge?.release();arrive();
     if(context.signal.aborted)return;
     // The domain result is already saved. Only the display and SFX arrive with this hit.
-    this.scoreTotal.setData('eventPhase','impact');process?.arrive();if(liue)this.liueSkillPayoff?.arrive();if(plainExile)this.sushiSkillPayoff?.arrive();
+    this.scoreTotal.setData('eventPhase','impact');this.landJokerMark(event);process?.arrive();if(liue)this.liueSkillPayoff?.arrive();if(plainExile)this.sushiSkillPayoff?.arrive();
     if(!this.presentation?.replay){this.targetAttachment?.release(event,context);if(event.sourceType==='character'&&event.sourceDefinitionId==='erxiang')this.targetAttachment?.impactConfirmedTarget(event,context);if(!this.reducedMotion&&heroAction?.kind==='exile'&&heroAction.positive)this.targetAttachment?.impactSavedTargets(heroAction.targetIds,context);}
     const retainedImpact=!this.presentation?.replay&&retainedRefillImpact(event,this.presentation?.retainedIds??[]);if(retainedImpact&&this.presentation){if(!this.presentation.score.laohuanFind?.activeIds.includes(retainedImpact))this.targetAttachment?.impactRetainedCard(retainedImpact,event.eventId,context);this.presentation.retainedIds=this.presentation.retainedIds.filter(id=>id!==retainedImpact);if(this.appliedRefill)this.appliedRefill.ids=this.appliedRefill.ids.filter(id=>id!==retainedImpact);}
     const impactCue=!scoreArrival(event)&&this.presentation?sourceImpact(this.presentation.score,event):undefined,impactSource=impactCue?this.jokerViews.get(impactCue.instanceId):undefined;
