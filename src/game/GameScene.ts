@@ -5,7 +5,7 @@ import {usesLaohuanFind,laohuanFindGroups,laohuanFindMultiplier} from '../domain
 import {pcHeroKey,PC_HERO_COMPOSITION} from './PcHeroArt';
 import {beginPaperTransition} from './PaperTransition';
 import {previewR2Hand,type ScorePreview} from '../domain/scoreR2';
-import {HandDraftPanel,handForecastCopy} from './HandDraftPanel';
+import {HandDraftPanel,handForecastCopy,NARROW_DRAFT} from './HandDraftPanel';
 import {draftMarks,trackDraft,EMPTY_DRAFT_TRAIL,type DraftTrail} from './DraftBuild';
 import {paintJokerDraftMark} from './JokerDraftMark';
 import {usesBossSuitRescue,bossSuitRescueQualified,bossSuitRescueActive,bossSuitDisabledCards} from '../domain/r2BossSuitRescue';
@@ -285,7 +285,7 @@ export class GameScene extends Phaser.Scene {
   private noviceKeeps?:readonly string[];
   private draftEstimate?:{run:RunState;key:string;estimate?:ScorePreview;plain?:ScorePreview;unavailable?:string};
   private draftTrail:DraftTrail=EMPTY_DRAFT_TRAIL;
-  private recallEstimate?:{run:RunState;ids:readonly string[];preview?:ScorePreview};
+  private recallEstimate?:{run:RunState;ids:readonly string[];name?:string;preview?:ScorePreview};
   private readonly candidates=new R2HandCandidateCache();
   private readonly aiCandidates=new AiHandCandidateCache();
   private aiCursor?:AiHandCursor;
@@ -350,6 +350,8 @@ export class GameScene extends Phaser.Scene {
   private pcKeyboardActions?:ReturnType<typeof mountPcActionKeyboard>;
   private bossSuitRescuePreview?:Phaser.GameObjects.Text;
   private bossSuitRescueButton?:Phaser.GameObjects.Rectangle;
+  /** Phones and tablets share this header with undo and recall. */
+  private get rescueWidth(){return this.view.layout.pc?144:this.view.layout.scoreBoard.width<NARROW_DRAFT?66:76;}
   private rankButton!: Phaser.GameObjects.Rectangle;
   private suitButton!: Phaser.GameObjects.Rectangle;
   private aiButton!: Phaser.GameObjects.Rectangle;
@@ -1087,8 +1089,8 @@ export class GameScene extends Phaser.Scene {
     this.resultText=v.displayText(s.x+8,s.y+6,l.pc?'本手计分 · 等待选牌':'选牌，准备出牌',17,AC.ivory).setName('score/source');
     this.bossSuitRescueButton=undefined;this.bossSuitRescuePreview=undefined;
     if(usesBossSuitRescue(this.run)&&bossSuitRescueQualified(this.run.stage!.boss,this.run.stage!.bossSuitRescue)){
-      this.bossSuitRescueButton=v.button({x:s.x+s.width-150,y:s.y+3,width:144,height:44},bossSuitRescueLabel(this.run),'boss/suit-rescue',()=>this.inspectBossSuitRescue(),this.ready);
-      (this.bossSuitRescueButton.getData('label') as Phaser.GameObjects.Text).setFontSize(12);
+      this.bossSuitRescueButton=v.button({x:s.x+s.width-this.rescueWidth-6,y:s.y+(l.pc?3:1),width:this.rescueWidth,height:44},bossSuitRescueLabel(this.run,!l.pc),'boss/suit-rescue',()=>this.inspectBossSuitRescue(),this.ready);
+      (this.bossSuitRescueButton.getData('label') as Phaser.GameObjects.Text).setFontSize(12).setAlign('center');
       this.bossSuitRescuePreview=v.text(s.x+10,s.y+50,'',14,AC.goldBright,s.width-20).setName('boss/suit-rescue-preview');
     }
     mountTableScoreMarks(this,v.root,s);
@@ -1097,7 +1099,7 @@ export class GameScene extends Phaser.Scene {
     this.scoreMult=v.text(0,0,'—',26,'#f26c5a').setOrigin(.5,0).setName('score/multiplier');
     this.scoreTotal=v.text(0,0,'—',44,'#ffe8a8').setOrigin(.5,0).setName('score/total');
     this.breakdownText=v.text(0,0,'',14,AC.mist).setVisible(false);
-    this.draftPanel=new HandDraftPanel(v,s,!!this.bossSuitRescueButton,()=>this.clearHandDraft(),()=>this.recallDraft());
+    this.draftPanel=new HandDraftPanel(v,s,this.bossSuitRescueButton?this.rescueWidth:0,()=>this.clearHandDraft(),()=>this.recallDraft());
     this.fitScoreReadouts();
     const p=playedFootprint(toolInventoryPlayedArea(l),portrait);
     v.rect(p,T.paperLight).setFillStyle(0,0).setStrokeStyle().setName('table/played-workplane');
@@ -1775,7 +1777,7 @@ export class GameScene extends Phaser.Scene {
     if(!this.controlsLive)return;
     const dragHint=this.ownedDrag?this.statusText.text:undefined;
     this.updateInventoryControl();
-    if(this.bossSuitRescueButton?.active){const visible=!this.playing&&!this.presentation;this.bossSuitRescuePreview?.setVisible(visible);this.view.setEnabled(this.bossSuitRescueButton,this.ready&&visible);this.bossSuitRescueButton.setVisible(visible);(this.bossSuitRescueButton.getData('buttonArt') as Phaser.GameObjects.Container).setVisible(visible);(this.bossSuitRescueButton.getData('label') as Phaser.GameObjects.Text).setText(bossSuitRescueLabel(this.run)).setVisible(visible);}
+    if(this.bossSuitRescueButton?.active){const visible=!this.playing&&!this.presentation;this.bossSuitRescuePreview?.setVisible(visible);this.view.setEnabled(this.bossSuitRescueButton,this.ready&&visible);this.bossSuitRescueButton.setVisible(visible);(this.bossSuitRescueButton.getData('buttonArt') as Phaser.GameObjects.Container).setVisible(visible);(this.bossSuitRescueButton.getData('label') as Phaser.GameObjects.Text).setText(bossSuitRescueLabel(this.run,!this.view.layout.pc)).setVisible(visible);}
     this.view.setEnabled(this.rankButton,this.ready&&!this.pendingRefill);this.view.setEnabled(this.suitButton,this.ready&&!this.pendingRefill);
     const aiInput=this.aiInput(),aiResult=this.aiCandidates.result;
     const aiCurrent=aiResult?.key===aiHandKey(aiInput),aiState=!this.ready||this.pendingRefill||this.presentation||document.hidden?'paused':!aiCurrent||aiResult?.status==='working'?'working':aiResult?.status==='ready'&&aiResult.ordered.length?'ready':'unavailable';
@@ -1799,7 +1801,7 @@ export class GameScene extends Phaser.Scene {
     const actionColor=(c:string)=>c===C.jade?AC.celadon:c===C.red?'#ff9684':c===C.disabledInk?AC.disabledInk:c;
     this.resourceCounts.play.setColor(actionColor(handActionCountColor('play',!!this.playButton.input?.enabled,false,this.playButton.getData('buttonPrimary'))));
     this.resourceCounts.discard.setColor(actionColor(handActionCountColor('discard',!!this.discardButton.input?.enabled,this.run.stage!.discardsLeft<2*r2DiscardCost(this.run),this.discardButton.getData('buttonPrimary'))));
-    const portrait=this.view.layout.mode==='portrait';
+    const portrait=this.view.layout.mode==='portrait',headerRoom=portrait&&!this.playing&&!this.presentation?this.draftPanel?.headerRoom:undefined;
     const reason=this.playing?this.presentation?'正在结算 · 可快进':'正在换牌':this.handsLeft===1?'最后 1 次出牌 · 达到目标才能过关':!this.selectedIds.size?(handWindow.handOverflow?'‹ › 翻页 · 按住横滑选牌':portrait?'按住横滑选牌 · 长按看详情':'按住横滑选牌 · 最多 5 张'):this.run.gold<discardGoldCost?'弃牌需1金币 · 仍可出牌':this.run.stage!.discardsLeft<r2DiscardCost(this.run)?'弃牌次数已用完':this.handsLeft<=0?'出牌次数已用完':'已选 '+this.selectedIds.size+' / 5';
     const reminders=!this.presentation&&this.ready?this.run.jokers.map(j=>jokerMemory(this.jokerDefinition(j.definitionId),j,this.memoryContext(j,this.selectionPreview()))).filter(m=>m.scoreLimited||m.status==='当前未满足'||m.status==='部分条件满足').slice(0,1).map(m=>m.name+' · '+m.status).join('；'):'';
     const selectionStates=!this.presentation&&this.ready&&this.selectedIds.size?this.run.jokers.map(j=>selectionExperience(this.run,j,this.memoryContext(j,this.selectionPreview()))):[];
@@ -1832,12 +1834,14 @@ export class GameScene extends Phaser.Scene {
     if(!discovery&&this.statusText.width>this.view.layout.status.width&&memoryReminder&&!sweepReminder&&!this.statusMessage&&!reminders&&!entryReminder)this.statusText.setText(savedReminder!.name+' · 保存状态见详情');
     if(azao&&!this.presentation&&!this.playing&&!discovery&&!sweepReminder&&!selectedReminder&&!guideCue&&!reminders&&!entryReminder&&!benefitReminder&&!memoryReminder)this.statusText.setText(azao.compact+' · '+(this.azaoRelease?'本手释放，消耗全部层':azao.hold)).setName('hero/azao-charge-status');
     }
-    if(usesTouyeWager(this.run)){const copy=touyeChoice(this.run,[...this.selectedIds]);this.roleText.setText(copy.compact);if(!criticalStatus&&!this.playing&&!this.presentation&&copy.status)this.statusText.setText(copy.status);if(this.pendingTouye)this.view.setEnabled(this.discardButton,false);if(portrait&&copy.pending&&copy.previewShort&&!criticalStatus&&!this.playing&&!this.presentation){const score=this.view.layout.scoreBoard;this.resultText.setText(copy.previewShort);fitScoreLine(this.resultText,{x:score.x+10,y:score.y+(score.height<90?4:7),width:score.width-20-(this.bossSuitRescueButton?154:0),height:score.height<90?18:30},score.height<90?18:24);}}
+    if(usesTouyeWager(this.run)){const copy=touyeChoice(this.run,[...this.selectedIds]);this.roleText.setText(copy.compact);if(!criticalStatus&&!this.playing&&!this.presentation&&copy.status)this.statusText.setText(copy.status);if(this.pendingTouye)this.view.setEnabled(this.discardButton,false);if(portrait&&copy.pending&&copy.previewShort&&!criticalStatus&&!this.playing&&!this.presentation){const score=this.view.layout.scoreBoard;this.resultText.setText(copy.previewShort);fitScoreLine(this.resultText,{x:score.x+10,y:score.y+(score.height<90?4:7),width:headerRoom??score.width-20-(this.bossSuitRescueButton?this.rescueWidth+10:0),height:score.height<90?18:30},score.height<90?18:24);}}
     const safeBottom=handWindow.safe.bottom;
     if(portrait){this.statusText.setVisible(!!criticalStatus);if(criticalStatus)this.resultText.setVisible(false);}
-    fitStatusSummary(this.statusText,{...handWindow.status,height:Math.max(0,Math.min(Math.max(warning?20:0,handWindow.status.height+(handWindow.mode==='landscape'?12:0)),handWindow.height-safeBottom-handWindow.status.y))},!criticalStatus&&selectedReminder?'点所选条件':undefined);
+    fitStatusSummary(this.statusText,{...handWindow.status,width:Math.min(handWindow.status.width,headerRoom??Infinity),height:Math.max(0,Math.min(Math.max(warning?20:0,handWindow.status.height+(handWindow.mode==='landscape'?12:0)),handWindow.height-safeBottom-handWindow.status.y))},!criticalStatus&&selectedReminder?'点所选条件':headerRoom===undefined?undefined:warning?warning.message:restriction?restriction.replace('本局限制：',''):undefined);
     if(usesLaohuanRefill(this.run))this.roleText.setText(this.roleCaption());
-    if(this.bossSuitRescueButton&&portrait&&criticalStatus&&!this.playing&&!this.presentation){const board=this.view.layout.scoreBoard;this.resultText.setVisible(false);if(warning)this.bossSuitRescuePreview?.setVisible(false);fitScoreLine(this.statusText,warning?{x:board.x+10,y:board.y+54,width:board.width-20,height:24}:{x:board.x+10,y:board.y+7,width:board.width-174,height:30},warning?16:14);}
+    // Rescue leaves no header line for both: the sealed cards already show the rule, so the draft keeps its hand name.
+    if(this.bossSuitRescueButton&&headerRoom!==undefined&&criticalStatus&&!warning){this.statusText.setVisible(false);this.resultText.setVisible(true);}
+    else if(this.bossSuitRescueButton&&portrait&&criticalStatus&&!this.playing&&!this.presentation){const board=this.view.layout.scoreBoard;this.resultText.setVisible(false);if(warning)this.bossSuitRescuePreview?.setVisible(false);fitScoreLine(this.statusText,warning?{x:board.x+10,y:board.y+54,width:board.width-20,height:24}:{x:board.x+10,y:board.y+7,width:board.width-this.rescueWidth-30,height:30},warning?16:14);}
     this.updateHeroControl();this.fitHudReadouts();
     this.resourceCounts.play.setVisible(!this.pendingRefill);this.resourceCounts.discard.setVisible(!this.pendingRefill);
     if(this.pendingRefill){this.view.setEnabled(this.aiButton,false);this.view.setEnabled(this.playButton,this.ready&&!this.refillHidden&&this.selectedIds.size===this.pendingRefill.required);(this.playButton.getData('label') as Phaser.GameObjects.Text).setText('确认留'+this.pendingRefill.required);this.view.setEnabled(this.discardButton,this.ready);(this.discardButton.getData('label') as Phaser.GameObjects.Text).setText(this.refillHidden?'继续选牌':'收起候选');}
@@ -2360,16 +2364,19 @@ export class GameScene extends Phaser.Scene {
     this.laohuanFindRank=null;this.erxiangTargetId=null;this.azaoRelease=false;this.xiemuBurn=0;this.amoExile=false;
     this.statusMessage='已撤选';this.audio.deselect();this.refreshSelection();return true;
   }
-  /** Only the player's own previous idea is offered, scored by the same public preview without optional skills. */
-  private recallable():{ids:readonly string[];name:string;preview:ScorePreview}|undefined {
+  /** Rules decide whether the player's previous idea is offered; layout and number length never do.
+   * Scored by the same public preview without optional skills. An unreadable estimate only drops the comparison. */
+  private recallable():{ids:readonly string[];name:string;preview?:ScorePreview}|undefined {
     const ids=this.draftTrail.compared;
-    if(!ids||noviceGuideEnrolled(this.run)&&this.run.stageIndex<=1||ids.length===this.selectedIds.size&&ids.every(id=>this.selectedIds.has(id))||ids.some(id=>!this.run.handOrder.includes(id)))return;
+    if(!ids||this.pendingRefill||ids.length>this.selectionLimit||noviceGuideEnrolled(this.run)&&this.run.stageIndex<=1||ids.length===this.selectedIds.size&&ids.every(id=>this.selectedIds.has(id))||ids.some(id=>!this.run.handOrder.includes(id)))return;
     if(this.recallEstimate?.run!==this.run||this.recallEstimate.ids!==ids){
       this.recallEstimate={run:this.run,ids};
       const input=this.aiInput(),score=aiScoreContext(input.score,{laohuanFindRank:null,amoExile:false,erxiangTargetId:null,azaoRelease:false,xiemuBurn:0,assistIds:[]});
-      try{this.recallEstimate.preview=previewR2Hand(aiHandScoreInput({...input,score},ids));}catch{/* An unavailable preview simply offers no comparison. */}
+      try{this.recallEstimate.preview=previewR2Hand(aiHandScoreInput({...input,score},ids));}catch{/* The numeric limits of a preview do not make the cards unplayable. */}
+      const context=r2ScoreContext(this.run,this.hand,[...ids]);
+      this.recallEstimate.name=HAND_LABELS[r2SelectionFacts({hand:this.hand,selectedIds:[...ids],disabledIds:this.run.stage!.disabledIds,jokers:this.run.jokers,definitions:this.jokerDefinitions,handRules:context.handRules,ordinaryPointsSuppressedIds:context.ordinaryPointsSuppressedIds}).type];
     }
-    const preview=this.recallEstimate.preview;return preview&&{ids,name:HAND_LABELS[preview.handType],preview};
+    const {name,preview}=this.recallEstimate;return name?{ids,name,preview}:undefined;
   }
   private recallDraft():void {
     const draft=this.recallable();if(!this.ready||this.presentation||this.refillHidden||!draft)return;
@@ -2531,7 +2538,7 @@ export class GameScene extends Phaser.Scene {
     const remaining=BigInt(this.stage.targetHeat)-BigInt(this.heat),hands=BigInt(Math.max(1,this.handsLeft));
     const pace=remaining>0n?(remaining+hands-1n)/hands:0n;
     this.resultText.setText(challenge?'回音墙 · 目标 '+heatText(challenge.target):this.handsLeft===1?'最后一手 · 还需 '+heatText(String(pace))+' 分':'每手约需 '+heatText(String(pace))+' 分');
-    fitScoreLine(this.resultText,{x:score.x+10,y:score.y+(score.height<90?4:7),width:score.width-20-(this.bossSuitRescueButton?154:0),height:score.height<90?18:30},score.height<90?18:24);
+    fitScoreLine(this.resultText,{x:score.x+10,y:score.y+(score.height<90?4:7),width:score.width-20-(this.bossSuitRescueButton?this.rescueWidth+10:0),height:score.height<90?18:30},score.height<90?18:24);
     if(l.pc&&!this.bossSuitRescueButton){
       this.scoreLabels.forEach((label,i)=>label.setText(['筹码','倍率','本手得分'][i]).setVisible(true));
       [this.scoreHeat,this.scoreMult,this.scoreTotal].forEach(text=>text.setText('—').setData('fullText','—').setVisible(true));
@@ -2547,7 +2554,7 @@ export class GameScene extends Phaser.Scene {
     fitTableScoreReadouts(board,{caption:this.resultText,labels:this.scoreLabels,heat:this.scoreHeat,mult:this.scoreMult,total:this.scoreTotal},this.reducedMotion||!!this.presentation?.replay);
     const process=this.resultText.getData('scoreSourceProcess') as ScoreSourceProcess|undefined;
     if(process)fitScoreSourceProcess(this.resultText,process,tableScoreCaption(board));
-    if(this.bossSuitRescueButton&&!this.presentation&&!this.playing)fitScoreLine(this.resultText,{x:board.x+10,y:board.y+7,width:board.width-174,height:30},18);
+    if(this.bossSuitRescueButton&&!this.presentation&&!this.playing)fitScoreLine(this.resultText,{x:board.x+10,y:board.y+7,width:board.width-this.rescueWidth-30,height:30},18);
   }
 
   private async showJokerTransaction(event:Extract<DomainEvent,{type:'joker-transaction'}>,context:EffectContext,savedGrowth?:string):Promise<void> {

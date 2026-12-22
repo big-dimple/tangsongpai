@@ -179,7 +179,10 @@ const base=`http://127.0.0.1:${port}/?harness=1&seed=p00-core-ui`;
     const tableNames=await page.evaluate(()=>{
       const scene=window.__harness.game.scene.getScene('game'),names=[],walk=list=>{for(const object of list){if(object.input?.enabled&&object.name.startsWith('action/'))names.push(object.name);if(object.list)walk(object.list);}};walk(scene.children.list);return names;
     });
-    assert.deepEqual(tableNames.filter(name=>!name.startsWith('action/hand-')).sort(),['action/clear-hand','action/discard','action/play',...(name==='mobile'?['action/recall-draft']:[]),'action/sort-rank','action/sort-suit','action/tool-inventory'],'draft undo, hand actions and the direct tool bag are reachable');
+    // Every size offers recall exactly when the player's previous plan is still whole; harness/recall-draft.mjs plays it through.
+    const recallable=await page.evaluate(()=>{const s=window.__harness.game.scene.getScene('game'),ids=s.draftTrail.compared;return !!ids&&ids.every(id=>s.run.handOrder.includes(id));});
+    if(touch)assert.ok(recallable,'the earlier swipes left a plan to take back');
+    assert.deepEqual(tableNames.filter(name=>!name.startsWith('action/hand-')).sort(),['action/clear-hand','action/discard','action/play',...(recallable?['action/recall-draft']:[]),'action/sort-rank','action/sort-suit','action/tool-inventory'],'draft undo, hand actions and the direct tool bag are reachable');
     await tapUI(page,'game','action/tool-inventory',touch);
     await page.getByRole('dialog',{name:'道具箱',exact:true}).waitFor();await dom(page,'关闭',touch);
     assert.deepEqual(await state(page),beforeInspect,'opening / closing the direct tool bag cannot spend resources or RNG');

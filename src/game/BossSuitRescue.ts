@@ -2,9 +2,9 @@ import type {R2RunState} from '../domain/r2Run';
 import {bossSuitRescueAvailability} from '../domain/r2BossSuitRescue';
 import type {DetailDialog} from './DetailDialog';
 
-export function bossSuitRescueLabel(run:R2RunState):string {
+export function bossSuitRescueLabel(run:R2RunState,compact=false):string {
   const status=run.stage?.bossSuitRescue?.status;
-  return status==='pending'?'待下次出牌\n本手解封':status==='used'?'应急解封\n本场已用':run.gold<5?'应急解封\n金币不足 · 需5金':'应急解封 · 5金';
+  return status==='pending'?'待下次出牌\n本手解封':status==='used'?'应急解封\n本场已用':compact?run.gold<5?'应急解封\n需5金':'应急解封\n5金':run.gold<5?'应急解封\n金币不足 · 需5金':'应急解封 · 5金';
 }
 export function showBossSuitRescue(dialog:DetailDialog,run:R2RunState,confirm:()=>Promise<void>):void {
   const available=bossSuitRescueAvailability(run);
