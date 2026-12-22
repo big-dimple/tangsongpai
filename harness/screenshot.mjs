@@ -179,7 +179,7 @@ const base=`http://127.0.0.1:${port}/?harness=1&seed=p00-core-ui`;
     const tableNames=await page.evaluate(()=>{
       const scene=window.__harness.game.scene.getScene('game'),names=[],walk=list=>{for(const object of list){if(object.input?.enabled&&object.name.startsWith('action/'))names.push(object.name);if(object.list)walk(object.list);}};walk(scene.children.list);return names;
     });
-    assert.deepEqual(tableNames.filter(name=>!name.startsWith('action/hand-')).sort(),['action/clear-hand','action/discard','action/play','action/sort-rank','action/sort-suit','action/tool-inventory'],'draft undo, hand actions and the direct tool bag are reachable');
+    assert.deepEqual(tableNames.filter(name=>!name.startsWith('action/hand-')).sort(),['action/clear-hand','action/discard','action/play',...(name==='mobile'?['action/recall-draft']:[]),'action/sort-rank','action/sort-suit','action/tool-inventory'],'draft undo, hand actions and the direct tool bag are reachable');
     await tapUI(page,'game','action/tool-inventory',touch);
     await page.getByRole('dialog',{name:'道具箱',exact:true}).waitFor();await dom(page,'关闭',touch);
     assert.deepEqual(await state(page),beforeInspect,'opening / closing the direct tool bag cannot spend resources or RNG');
@@ -256,7 +256,7 @@ const base=`http://127.0.0.1:${port}/?harness=1&seed=p00-core-ui`;
         await page.waitForFunction(ids=>{const selected=[...window.__harness.game.scene.getScene('game').selectedIds].sort();return JSON.stringify(selected)===JSON.stringify(ids);},[...expected].sort());
       };
       // The demonstration points at the fives. A swipe of the player's own fours must count as well.
-      await swipe(from,to,fours);await page.getByText('对子选好了',{exact:true}).waitFor();assert.match(await page.locator('.novice-guide-progress').innerText(),/对子 86 分/);
+      await swipe(from,to,fours);await page.getByText('对子选好了',{exact:true}).waitFor();assert.match(await page.locator('.novice-guide-progress').innerText(),/^对子 36 分 → 两对 76 分$/);
       const selectedFrom=await point(page,'game','card/'+fours[1]),selectedTo=await point(page,'game','card/'+fours[0]);
       await swipe(selectedFrom,selectedTo,[]);await page.getByText('先找一对',{exact:true}).waitFor();
       assert.equal(await page.locator('[data-novice-gesture]').count(),0);
